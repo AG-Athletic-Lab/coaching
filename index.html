@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#14285a">
+<meta name="theme-color" content="#0a0a0a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,28 +12,28 @@
 <link rel="icon" href="icon-192.png">
 <title>AG Athletic Lab</title>
 <style>
-:root{--navy:#14285a;--navy2:#0c1a3d;--blue:#2f6bff;--orange:#ff6a2b;--bg:#f2f5fb;--card:#fff;--ink:#16213e;--mut:#6b7691;--line:#e3e8f3;--ok:#16a870;
---muscu:#2f6bff;--course:#ff6a2b;--velo:#16a870;--natation:#12b5d6;--hybride:#8a4dff;--autre:#6b7691}
+:root{--navy:#0a0a0a;--navy2:#000;--blue:#111;--orange:#111;--bg:#f1f1f1;--card:#fff;--ink:#141414;--mut:#6f6f6f;--line:#e4e4e4;--ok:#16a870;
+--muscu:#1a1a1a;--course:#d9582a;--velo:#2e8b6a;--natation:#2a9db8;--hybride:#6b4fc4;--autre:#6b7691}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:max(40px,env(safe-area-inset-bottom))}
-header{background:linear-gradient(160deg,var(--navy) 0%,var(--navy2) 100%);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 18px 64px;position:relative;overflow:hidden}
-header:after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(255,106,43,.55),rgba(255,106,43,0) 70%)}
-.brand{font-weight:800;letter-spacing:.12em;font-size:12px;text-transform:uppercase;opacity:.85;position:relative;z-index:1}
-.brand b{color:var(--orange)}
+header{background:#0a0a0a;color:#fff;padding:calc(18px + env(safe-area-inset-top)) 18px 64px;position:relative;overflow:hidden}
+header:after{content:"";position:absolute;right:-80px;top:-80px;width:240px;height:240px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.10),rgba(255,255,255,0) 70%)}
+.brand{position:relative;z-index:1}
+.brand img{height:54px;width:auto;display:block}
 h1{margin:10px 0 2px;font-size:26px;font-weight:800;position:relative;z-index:1}
 .sub{opacity:.75;font-size:14px;position:relative;z-index:1}
 main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-index:2}
-.weeknav{display:flex;align-items:center;justify-content:space-between;background:var(--card);border-radius:16px;padding:10px 12px;box-shadow:0 4px 18px rgba(20,40,90,.10)}
-.weeknav button{border:0;background:var(--bg);width:38px;height:38px;border-radius:12px;font-size:18px;color:var(--navy);font-weight:700}
+.weeknav{display:flex;align-items:center;justify-content:space-between;background:var(--card);border-radius:16px;padding:10px 12px;box-shadow:0 4px 18px rgba(0,0,0,.10)}
+.weeknav button{border:0;background:var(--bg);width:38px;height:38px;border-radius:12px;font-size:18px;color:#111;font-weight:700}
 .weeknav button:disabled{opacity:.3}
 .weeknav .w{text-align:center}
 .weeknav .w b{display:block;font-size:15px}
 .weeknav .w span{font-size:12px;color:var(--mut)}
 .prog{margin:12px 2px 4px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut);font-weight:600}
-.bar{flex:1;height:8px;background:#dfe5f3;border-radius:6px;overflow:hidden}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--ok));border-radius:6px;transition:width .4s}
-.card{background:var(--card);border-radius:18px;margin:12px 0;box-shadow:0 2px 12px rgba(20,40,90,.07);overflow:hidden;border-left:6px solid var(--c,var(--blue))}
+.bar{flex:1;height:8px;background:#dcdcdc;border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:#111;border-radius:6px;transition:width .4s}
+.card{background:var(--card);border-radius:18px;margin:12px 0;box-shadow:0 2px 12px rgba(0,0,0,.07);overflow:hidden;border-left:6px solid var(--c,var(--blue))}
 .card.done{border-left-color:var(--ok)}
 .head{display:flex;gap:12px;align-items:center;padding:14px;cursor:pointer}
 .head .t{flex:1;min-width:0}
@@ -58,11 +58,11 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .note{font-size:13px;color:var(--mut);margin-top:6px;font-style:italic}
 .actions{margin-top:12px}
 .btn{width:100%;border:0;border-radius:14px;padding:14px;font-size:16px;font-weight:800;background:var(--c,var(--blue));color:#fff}
-.btn.ghost{background:var(--bg);color:var(--navy)}
+.btn.ghost{background:var(--bg);color:#111}
 .btn.ok{background:var(--ok)}
 .retour{font-size:14px;color:var(--ink);background:#e8f8f1;border-radius:12px;padding:10px 12px;margin-bottom:10px}
 .retour small{display:block;color:var(--mut);margin-top:4px}
-.wcard{background:linear-gradient(135deg,var(--orange),#ff9a3c);color:#fff;border-radius:18px;padding:16px;margin:12px 0;display:flex;align-items:center;gap:12px;cursor:pointer;box-shadow:0 6px 18px rgba(255,106,43,.35)}
+.wcard{background:#0a0a0a;color:#fff;border-radius:18px;padding:16px;margin:12px 0;display:flex;align-items:center;gap:12px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 .wcard b{font-size:16px;display:block}
 .wcard span{font-size:13px;opacity:.92}
 .wcard .go{margin-left:auto;font-size:22px}
@@ -79,15 +79,15 @@ label.f{display:block;font-size:13px;font-weight:700;margin:14px 0 6px}
 input[type=date],input[type=number],textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
 textarea{min-height:84px;resize:vertical}
 .scale{display:flex;gap:6px}
-.scale button{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:11px 0;font-size:15px;font-weight:800;color:var(--navy)}
+.scale button{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:11px 0;font-size:15px;font-weight:800;color:#111}
 .scale button.on{background:var(--blue);border-color:var(--blue);color:#fff}
-.scale.r button.on{background:var(--orange);border-color:var(--orange)}
+.scale.r button.on{background:#111;border-color:#111}
 .lg{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:3px}
 .row2{display:flex;gap:10px}.row2>*{flex:1}
 .btns{display:flex;gap:10px;margin-top:18px}
 .btns .btn{flex:1}
 /* vue coach */
-.cc{background:var(--card);border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 2px 12px rgba(20,40,90,.07)}
+.cc{background:var(--card);border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 2px 12px rgba(0,0,0,.07)}
 .cc h3{margin:0 0 6px;font-size:17px;display:flex;justify-content:space-between;align-items:center}
 .pill{font-size:12px;font-weight:800;padding:3px 9px;border-radius:20px;background:var(--bg);color:var(--navy)}
 .pill.g{background:#e8f8f1;color:#0c6b48}.pill.o{background:#fff1e8;color:#b8470f}
@@ -99,7 +99,7 @@ textarea{min-height:84px;resize:vertical}
 </head>
 <body>
 <header>
-  <div class="brand">AG <b>Athletic</b> Lab</div>
+  <div class="brand"><img src="logo.png" alt="AG Athletic Lab"></div>
   <h1 id="hello">&nbsp;</h1>
   <div class="sub" id="sub">&nbsp;</div>
 </header>
