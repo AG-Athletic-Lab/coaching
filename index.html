@@ -108,6 +108,25 @@ textarea{min-height:84px;resize:vertical}
 .ch svg{width:100%;height:auto;display:block;background:#fafafa;border-radius:10px}
 .lgd{display:flex;gap:12px;font-size:11px;color:var(--mut);margin-top:3px}
 .lgd s{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;text-decoration:none}
+
+.tabs{display:flex;gap:6px;background:var(--card);border-radius:16px;padding:5px;margin-bottom:10px;box-shadow:0 4px 18px rgba(0,0,0,.10)}
+.tabs button{flex:1;border:0;background:transparent;border-radius:12px;padding:10px;font-size:14px;font-weight:800;color:var(--mut)}
+.tabs button.on{background:#111;color:#fff}
+select{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
+input[type=text],input[type=search]{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
+.mc{background:var(--card);border-radius:16px;margin:10px 0;box-shadow:0 2px 12px rgba(0,0,0,.07);overflow:hidden}
+.cc .mc{background:var(--bg);box-shadow:none;margin:8px 0}
+.mh{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;cursor:pointer;align-items:center}
+.mn{font-weight:800;font-size:15px}.md{font-size:12px;color:var(--mut);margin-top:2px}
+.mv{text-align:right}.mv b{font-size:18px;display:block}
+.chip{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:12px;margin:3px 0 0 4px;background:#ececec;color:#555}
+.chip.g{background:#e8f8f1;color:#0c6b48}.chip.b{background:#fdecec;color:#b3261e}
+.mb{display:none;padding:0 14px 12px}.mc.open .mb{display:block}
+.hl{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:6px 0;border-top:1px solid var(--line);gap:8px}
+.hl small{color:var(--mut)}
+.hl .x{border:0;background:transparent;color:#b3261e;font-size:16px;padding:2px 8px}
+.addm{width:100%;border:0;border-radius:14px;padding:13px;font-size:15px;font-weight:800;background:#111;color:#fff;margin:6px 0}
+.mbtn.alt{background:#fff;color:#111;border:1.5px solid #111}
 </style>
 </head>
 <body>
@@ -137,7 +156,7 @@ const fmtL = iso => { if (!iso) return ''; const d = new Date(iso + 'T12:00:00')
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 const col = t => COL[String(t || '').toLowerCase()] || 'var(--autre)';
 
-let D = null, wi = 0;
+let D = null, wi = 0, VIEW = 'sem';
 
 async function call(method, payload) {
   if (DEMO) return demo(method, payload);
@@ -176,12 +195,13 @@ function pickWeek(first) {
 }
 
 function render() {
+  if (VIEW === 'mes') { renderMes(); return; }
   $('#hello').textContent = 'Salut ' + D.nom + ' 👋';
   const W = D.semaines[wi];
-  if (!W) { $('#sub').textContent = 'Pas encore de programme'; $('#app').innerHTML = '<div class="empty">Ton coach n\'a pas encore publié ta semaine.</div>'; return; }
+  if (!W) { $('#sub').textContent = 'Pas encore de programme'; $('#app').innerHTML = tabsHtml() + '<div class="empty">Ton coach n\'a pas encore publié ta semaine.</div>'; bindTabs(); return; }
   const faites = W.seances.filter(s => s.retour && s.retour.fait).length;
   $('#sub').textContent = faites + '/' + W.seances.length + ' séances réalisées cette semaine';
-  let h = '<div class="weeknav"><button id="pv" ' + (wi <= 0 ? 'disabled' : '') + '>‹</button><div class="w"><b>Semaine du ' + fmt(W.semaine) + '</b><span>au ' + fmt(addDays(W.semaine, 6)) + '</span></div><button id="nx" ' + (wi >= D.semaines.length - 1 ? 'disabled' : '') + '>›</button></div>';
+  let h = tabsHtml() + '<div class="weeknav"><button id="pv" ' + (wi <= 0 ? 'disabled' : '') + '>‹</button><div class="w"><b>Semaine du ' + fmt(W.semaine) + '</b><span>au ' + fmt(addDays(W.semaine, 6)) + '</span></div><button id="nx" ' + (wi >= D.semaines.length - 1 ? 'disabled' : '') + '>›</button></div>';
   h += '<div class="prog"><div class="bar"><i style="width:' + (W.seances.length ? Math.round(100 * faites / W.seances.length) : 0) + '%"></i></div><span>' + faites + '/' + W.seances.length + '</span></div>';
   if (D.suivi) {
     h += D.wellnessFait ? '<div class="wdone">✓ Wellness du jour rempli, merci !</div>'
@@ -189,6 +209,7 @@ function render() {
   }
   W.seances.forEach((s, i) => { h += card(s, i); });
   $('#app').innerHTML = h;
+  bindTabs();
   $('#pv').onclick = () => { wi--; render(); };
   $('#nx').onclick = () => { wi++; render(); };
   if ($('#wc')) $('#wc').onclick = openWellness;
@@ -328,6 +349,99 @@ function monitoringHtml(m) {
   return h;
 }
 
+
+// ===== mesures (poids, taille, tests…) =====
+const OPEN = {};
+const nfr = v => String(Math.round(v * 100) / 100).replace('.', ',');
+const mmss = v => { const t = Math.round(Math.abs(v)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); };
+const fv = (t, v) => t && t.unite === 'mm:ss' ? mmss(v) : nfr(v) + (t && t.unite ? ' ' + t.unite : '');
+function dchip(t, a, b, lbl) {
+  const d = b - a; if (!isFinite(d)) return '';
+  const sens = (t && t.sens) || 'neutre';
+  const cls = d === 0 || sens === 'neutre' ? '' : ((d > 0) === (sens === 'hausse') ? 'g' : 'b');
+  const txt = d === 0 ? '=' : (d > 0 ? '▲ +' : '▼ −') + (t && t.unite === 'mm:ss' ? mmss(d) : nfr(Math.abs(d)));
+  return '<span class="chip ' + cls + '">' + txt + ' ' + lbl + '</span>';
+}
+function mesHtml(M, who) {
+  const T = {}; M.types.forEach(t => T[t.nom] = t);
+  const names = M.types.map(t => t.nom).filter(n => (M.histo[n] || []).length).concat(Object.keys(M.histo).filter(n => !T[n]));
+  const key = n => 'mes:' + (who.nom || '') + ':' + n;
+  let h = '<button class="addm" data-addm="' + esc(who.nom || '') + '">＋ Saisir une mesure</button>';
+  if (!names.length) return h + '<div class="empty" style="margin:10px 0">Aucune mesure enregistrée pour l\'instant.</div>';
+  names.forEach(n => {
+    const t = T[n] || { nom: n, unite: '', sens: 'neutre' }, H = M.histo[n], last = H[H.length - 1];
+    let chips = '';
+    if (H.length > 1) chips += dchip(t, H[H.length - 2].valeur, last.valeur, 'vs préc.');
+    if (H.length > 2) chips += dchip(t, H[0].valeur, last.valeur, 'depuis début');
+    h += '<div class="mc' + (OPEN[key(n)] ? ' open' : '') + '" data-mk="' + esc(key(n)) + '"><div class="mh"><div><div class="mn">' + esc(n) + '</div><div class="md">' + esc(fmt(last.date)) + ' · ' + H.length + ' mesure' + (H.length > 1 ? 's' : '') + '</div></div><div class="mv"><b>' + esc(fv(t, last.valeur)) + '</b><div>' + chips + '</div></div></div><div class="mb">';
+    if (H.length > 1) {
+      const vals = H.map(x => x.valeur), mn = Math.min(...vals), mx = Math.max(...vals), pad = (mx - mn) * .25 || Math.abs(mx) * .05 || 1;
+      h += chartSvg({ labels: H.map(x => dm(x.date)), lines: [{ vals: vals, color: '#111', dots: true }], ymin: mn - pad, ymax: mx + pad, step: Math.ceil(H.length / 6) });
+    }
+    H.slice().reverse().forEach(x => {
+      const can = who.coach || x.par === 'Coaché';
+      h += '<div class="hl"><span>' + esc(fmt(x.date)) + ' · <b>' + esc(fv(t, x.valeur)) + '</b>' + (x.com ? '<br><small>' + esc(x.com) + '</small>' : '') + '</span><span><small>' + esc(x.par) + '</small>' + (can ? '<button class="x" data-delm="' + esc(x.id) + '" data-nom="' + esc(who.nom || '') + '" aria-label="Supprimer">✕</button>' : '') + '</span></div>';
+    });
+    h += '</div></div>';
+  });
+  return h;
+}
+function bindMes(root, getM, who) {
+  root.querySelectorAll('.mc .mh').forEach(e => e.onclick = () => { const c = e.parentElement; c.classList.toggle('open'); OPEN[c.dataset.mk] = c.classList.contains('open'); });
+  root.querySelectorAll('[data-addm]').forEach(b => b.onclick = () => openMesure(getM(b.dataset.addm), who(b.dataset.addm)));
+  root.querySelectorAll('[data-delm]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    if (!confirm('Supprimer cette mesure ?')) return;
+    const w = who(b.dataset.nom);
+    try { const r = await call('POST', w.coach ? { action: 'mesureSuppr', coach: COACH, nom: w.nom, id: b.dataset.delm } : { action: 'mesureSuppr', j: J, id: b.dataset.delm }); if (r.error) throw new Error(r.error); await load(); }
+    catch (er) { alert('Échec : ' + er.message); }
+  });
+}
+function openMesure(M, w) {
+  const list = w.coach ? M.types : M.types.filter(t => t.coache);
+  if (!list.length && !w.coach) { sheet('<h2>Mesures</h2><p>Ton coach n\'a pas encore ouvert de mesure à saisir.</p><div class="btns"><button class="btn ghost" id="cl">Fermer</button></div>'); $('#cl').onclick = closeSheet; return; }
+  const cats = {}; list.forEach(t => (cats[t.cat || 'Autre'] = cats[t.cat || 'Autre'] || []).push(t));
+  let opts = '<option value="">Choisir…</option>';
+  Object.keys(cats).forEach(c => { opts += '<optgroup label="' + esc(c) + '">' + cats[c].map(t => '<option value="' + esc(t.nom) + '">' + esc(t.nom + (t.unite ? ' (' + t.unite + ')' : '')) + '</option>').join('') + '</optgroup>'; });
+  if (w.coach) opts += '<option value="__new">＋ Nouvelle mesure…</option>';
+  const today = D.aujourdhui;
+  let h = '<h2>Saisir une mesure</h2><p>' + (w.coach ? esc(w.nom) : 'Poids, taille, test…') + '</p>';
+  h += '<label class="f">Mesure</label><select id="ms">' + opts + '</select>';
+  h += '<div id="mnew" style="display:none"><label class="f">Nom de la mesure</label><input type="text" id="mn" maxlength="60" placeholder="ex. Squat 3RM"><div class="row2"><div><label class="f">Unité</label><input type="text" id="mu" maxlength="12" placeholder="kg, cm, reps, mm:ss"></div><div><label class="f">Meilleur si</label><select id="msn"><option value="hausse">augmente</option><option value="baisse">diminue</option><option value="neutre">neutre</option></select></div></div></div>';
+  h += '<label class="f">Valeur <span id="mh" style="font-weight:400;color:var(--mut)"></span></label><input type="text" inputmode="decimal" id="mv" autocomplete="off">';
+  h += '<label class="f">Date</label><input type="date" id="md" value="' + today + '"' + (w.coach ? '' : ' max="' + today + '"') + '>';
+  h += '<label class="f">Commentaire (facultatif)</label><textarea id="mc2" placeholder="Conditions, matériel, ressenti…"></textarea>';
+  h += '<div class="btns"><button class="btn ghost" id="cl">Annuler</button><button class="btn ok" id="sv">Enregistrer</button></div>';
+  sheet(h);
+  $('#cl').onclick = closeSheet;
+  $('#ms').onchange = () => {
+    const v = $('#ms').value, t = list.find(x => x.nom === v);
+    $('#mnew').style.display = v === '__new' ? 'block' : 'none';
+    $('#mh').textContent = t ? (t.unite === 'mm:ss' ? '(minutes:secondes, ex. 22:30)' : t.unite ? '(' + t.unite + ')' : '') : '';
+  };
+  $('#sv').onclick = async () => {
+    let nom = $('#ms').value;
+    if (!nom) { alert('Choisis une mesure.'); return; }
+    const b = { action: 'mesure', valeur: $('#mv').value, date: $('#md').value, commentaire: $('#mc2').value };
+    if (nom === '__new') { nom = $('#mn').value.trim(); b.unite = $('#mu').value.trim(); b.sens = $('#msn').value; if (!nom) { alert('Donne un nom à la mesure.'); return; } }
+    b.mesure = nom;
+    if (!String(b.valeur).trim()) { alert('Indique la valeur.'); return; }
+    if (w.coach) { b.coach = COACH; b.nom = w.nom; } else b.j = J;
+    $('#sv').disabled = true; $('#sv').textContent = '…';
+    try { const r = await call('POST', b); if (r.error) throw new Error(r.error); closeSheet(); await load(); }
+    catch (e) { alert('Échec de l\'enregistrement. (' + e.message + ')'); $('#sv').disabled = false; $('#sv').textContent = 'Enregistrer'; }
+  };
+}
+function tabsHtml() { return '<div class="tabs"><button data-t="sem" class="' + (VIEW === 'sem' ? 'on' : '') + '">Ma semaine</button><button data-t="mes" class="' + (VIEW === 'mes' ? 'on' : '') + '">Mes mesures</button></div>'; }
+function bindTabs() { document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { VIEW = b.dataset.t; render(); }); }
+function renderMes() {
+  $('#hello').textContent = 'Salut ' + D.nom + ' 👋';
+  $('#sub').textContent = 'Tes mesures et leur évolution';
+  $('#app').innerHTML = tabsHtml() + mesHtml(D.mesures || { types: [], histo: {} }, { coach: false, nom: '' });
+  bindTabs();
+  bindMes($('#app'), () => D.mesures || { types: [], histo: {} }, () => ({ coach: false, nom: '' }));
+}
+
 function renderCoach() {
   $('#hello').textContent = 'Écran coach';
   $('#sub').textContent = 'Semaine du ' + fmt(D.semaine);
@@ -343,7 +457,8 @@ function renderCoach() {
       if (c.wellness) h += '<div class="li"><span>Dernier wellness (' + esc(fmt(c.wellness.date)) + ')</span><span>' + esc(c.wellness.score) + '/25 · ' + esc(c.wellness.detail.join('-')) + '</span></div>';
     }
     c.commentaires.forEach(m => { h += '<div class="cm"><small>' + esc(m.seance) + ' · ' + esc(fmt(m.jour)) + '</small>' + esc(m.texte) + '</div>'; });
-    if (c.monitoring) h += '<button class="mbtn" data-mon="' + esc(c.nom) + '">📈 Monitoring</button><div class="mon" data-for="' + esc(c.nom) + '" style="display:none"></div>';
+    if (c.monitoring) { const o = OPEN['mon:' + c.nom]; h += '<button class="mbtn" data-mon="' + esc(c.nom) + '">' + (o ? '▲ Masquer le monitoring' : '📈 Monitoring') + '</button><div class="mon" data-for="' + esc(c.nom) + '" style="display:' + (o ? 'block' : 'none') + '">' + (o ? monitoringHtml(c.monitoring) : '') + '</div>'; }
+    { const o = OPEN['mes:' + c.nom]; h += '<button class="mbtn alt" data-mesb="' + esc(c.nom) + '">' + (o ? '▲ Masquer les mesures' : '📏 Mesures') + '</button><div class="mesbox" data-for="' + esc(c.nom) + '" style="display:' + (o ? 'block' : 'none') + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div>'; }
     h += '</div>';
   });
   $('#app').innerHTML = h;
@@ -352,9 +467,16 @@ function renderCoach() {
   document.querySelectorAll('[data-mon]').forEach(b => b.onclick = () => {
     const box = [...document.querySelectorAll('.mon')].find(x => x.dataset.for === b.dataset.mon);
     const c = D.coaches.find(x => x.nom === b.dataset.mon);
-    if (box.style.display === 'none') { if (!box.innerHTML) box.innerHTML = monitoringHtml(c.monitoring); box.style.display = 'block'; b.textContent = '▲ Masquer le monitoring'; }
-    else { box.style.display = 'none'; b.textContent = '📈 Monitoring'; }
+    if (box.style.display === 'none') { if (!box.innerHTML) box.innerHTML = monitoringHtml(c.monitoring); box.style.display = 'block'; b.textContent = '▲ Masquer le monitoring'; OPEN['mon:' + c.nom] = true; }
+    else { box.style.display = 'none'; b.textContent = '📈 Monitoring'; OPEN['mon:' + c.nom] = false; }
   });
+  document.querySelectorAll('[data-mesb]').forEach(b => b.onclick = () => {
+    const box = [...document.querySelectorAll('.mesbox')].find(x => x.dataset.for === b.dataset.mesb);
+    const open = box.style.display === 'none';
+    box.style.display = open ? 'block' : 'none'; b.textContent = open ? '▲ Masquer les mesures' : '📏 Mesures'; OPEN['mes:' + b.dataset.mesb] = open;
+  });
+  const cm = nom => { const c = D.coaches.find(x => x.nom === nom); const m = c.mesures || { types: [], histo: {} }; if (!m.types.length) m.types = D.typesMesures || []; return m; };
+  document.querySelectorAll('.mesbox').forEach(box => bindMes(box, cm, nom => ({ coach: true, nom: nom })));
 }
 
 // ===== mode démo (?demo=1) =====
@@ -364,14 +486,20 @@ function demoMon() {
   const jours = []; for (let k = 27; k >= 0; k--) jours.push({ d: addDays('2026-12-18', -k), charge: k % 2 ? 0 : 300 + (k * 37) % 400, wellness: k % 5 === 0 ? null : 14 + (k * 7) % 9 });
   return { semaines: sem, jours: jours, wellness7: 17.2, wellness7prec: 18.1 };
 }
+const DM = { types: [{ nom: 'Poids', unite: 'kg', cat: 'Corps', coache: true, sens: 'neutre' }, { nom: 'Taille', unite: 'cm', cat: 'Corps', coache: true, sens: 'neutre' }, { nom: 'Squat 1RM', unite: 'kg', cat: 'Force', coache: false, sens: 'hausse' }, { nom: '5 km', unite: 'mm:ss', cat: 'Endurance', coache: true, sens: 'baisse' }],
+  histo: { 'Poids': [{ id: 'a1', date: '2026-10-05', valeur: 82.4, par: 'Coach', com: '' }, { id: 'a2', date: '2026-11-09', valeur: 80.9, par: 'Coaché', com: '' }, { id: 'a3', date: '2026-12-14', valeur: 79.6, par: 'Coaché', com: 'Matin à jeun' }], 'Squat 1RM': [{ id: 'b1', date: '2026-10-05', valeur: 120, par: 'Coach', com: '' }, { id: 'b2', date: '2026-12-07', valeur: 130, par: 'Coach', com: '' }], '5 km': [{ id: 'c1', date: '2026-10-12', valeur: 1560, par: 'Coaché', com: '' }, { id: 'c2', date: '2026-12-10', valeur: 1495, par: 'Coaché', com: '' }] } };
 function demo(method, p) {
   const t = '2026-12-18';
-  if (method === 'POST') { return Promise.resolve({ ok: true }); }
+  if (method === 'POST') {
+    if (p.action === 'mesure') { const ty = DM.types.find(x => x.nom.toLowerCase() === p.mesure.toLowerCase()); const u = ty ? ty.unite : p.unite; if (!ty) DM.types.push({ nom: p.mesure, unite: u, cat: 'Autre', coache: false, sens: p.sens }); let v = String(p.valeur).replace(',', '.'); if (u === 'mm:ss' && v.includes(':')) { const q = v.split(':'); v = q[0] * 60 + +q[1]; } (DM.histo[p.mesure] = DM.histo[p.mesure] || []).push({ id: 'n' + Math.random(), date: p.date, valeur: +v, par: p.coach ? 'Coach' : 'Coaché', com: p.commentaire }); DM.histo[p.mesure].sort((a, b) => a.date < b.date ? -1 : 1); }
+    if (p.action === 'mesureSuppr') Object.keys(DM.histo).forEach(k => DM.histo[k] = DM.histo[k].filter(x => x.id !== p.id));
+    return Promise.resolve({ ok: true });
+  }
   if (p.coach) return Promise.resolve({ coach: true, semaine: '2026-12-14', aujourdhui: t, coaches: [
     { nom: 'Enzo NAPOLI', suivi: true, prevues: 4, faites: 2, seances: [{ label: 'Séance 1', titre: 'Bas du corps', fait: true, jour: '2026-12-15' }, { label: 'Séance 2', titre: 'Haut du corps', fait: true, jour: '2026-12-16' }, { label: 'Jeudi', titre: 'Sortie running', fait: false }, { label: 'Samedi', titre: 'Sortie vélo', fait: false }], commentaires: [{ seance: 'Séance 1 · Bas du corps', jour: '2026-12-15', texte: 'Squat lourd, bonnes sensations.' }], wellness: { date: '2026-12-18', score: 19, detail: [4, 3, 4, 4, 4], com: '' }, wellnessAujourdhui: true, rpe: [{ seance: 'Séance 1', rpe: 8, duree: 65, charge: 520 }] },
-    { nom: 'Lea Martin', suivi: false, prevues: 3, faites: 3, seances: [], commentaires: [], wellness: null, wellnessAujourdhui: null, rpe: [] }].map(c => { if (c.suivi) c.monitoring = demoMon(); return c; }) });
+    { nom: 'Lea Martin', suivi: false, prevues: 3, faites: 3, seances: [], commentaires: [], wellness: null, wellnessAujourdhui: null, rpe: [] }].map(c => { if (c.suivi) c.monitoring = demoMon(); c.mesures = c.suivi ? DM : { types: DM.types, histo: {} }; return c; }), typesMesures: DM.types });
   const m = (b, e, s, r, tp, c, n) => ({ bloc: b, exo: e, series: s, reps: r, tempo: tp, charge: c, repos: '2\'', notes: n });
-  return Promise.resolve({ nom: 'Enzo', suivi: true, aujourdhui: t, wellnessFait: false, semaines: [{ semaine: '2026-12-14', seances: [
+  return Promise.resolve({ nom: 'Enzo', suivi: true, aujourdhui: t, wellnessFait: false, mesures: DM, semaines: [{ semaine: '2026-12-14', seances: [
     { id: 'a|1', label: 'Séance 1', titre: 'Bas du corps + pecs', type: 'Muscu', desc: 'Priorité à la qualité d\'exécution', retour: { fait: true, jour: '2026-12-15', commentaire: 'Squat lourd, bonnes sensations.' }, rows: [m('A', 'Squat arrière', 3, '6-8', '23X0', '89 kg (75%) · RIR 2', '3\'\' de pause en bas'), m('B1', 'Développé couché', 3, '8RM', '-', 'RIR 0', 'Enchaîner B1 et B2 sans repos'), m('B2', 'Écarté couché', 3, '8RM', '-', 'RIR 0', '')] },
     { id: 'a|2', label: 'Jeudi', titre: 'Sortie running', type: 'Course', desc: 'Séance de qualité, finir frais', retour: null, rows: [m('1', 'Échauffement', '', '15\'', '', 'Allure facile', ''), m('2', 'Corps de séance', 6, '1000 m', '', '4\'10/km', 'Trottinement entre les répétitions'), m('3', 'Retour au calme', '', '10\'', '', 'Allure facile', '')] },
     { id: 'a|3', label: 'Samedi', titre: 'Sortie vélo', type: 'Vélo', desc: '', retour: null, rows: [m('1', 'Sortie endurance', '', '1h30', '', 'Zone 2', 'Cadence 85-90 tr/min')] }] },
