@@ -95,6 +95,19 @@ textarea{min-height:84px;resize:vertical}
 .li:first-of-type{border-top:0}
 .cm{font-size:13px;background:var(--bg);border-radius:10px;padding:8px 10px;margin-top:6px}
 .cm small{color:var(--mut);display:block}
+
+.mbtn{width:100%;border:0;border-radius:12px;padding:11px;margin-top:10px;font-size:14px;font-weight:800;background:#111;color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.kpi{background:var(--bg);border-radius:12px;padding:9px 6px;text-align:center}
+.kpi small{display:block;font-size:10.5px;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.kpi b{display:block;font-size:20px;margin:3px 0 1px}
+.kpi i{font-style:normal;font-size:11px;font-weight:700;color:#0c6b48}
+.kpi i.w{color:#b8470f}.kpi i.c{color:#c0261f}.kpi i.n{color:var(--mut)}
+.ch{margin:14px 0 4px}
+.ch h4{margin:0 0 4px;font-size:13px}
+.ch svg{width:100%;height:auto;display:block;background:#fafafa;border-radius:10px}
+.lgd{display:flex;gap:12px;font-size:11px;color:var(--mut);margin-top:3px}
+.lgd s{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;text-decoration:none}
 </style>
 </head>
 <body>
@@ -255,6 +268,66 @@ function openWellness() {
   };
 }
 
+
+// ===== monitoring (graphiques SVG) =====
+function chartSvg(o) {
+  // o: labels[], bars[]?, lines:[{vals,color}], hlines:[{y,color}], ymin?, ymax?, step (étiquettes)
+  const W = 320, H = 150, L = 34, R = 8, T = 8, B = 22, n = o.labels.length;
+  const all = [].concat(o.bars || [], ...(o.lines || []).map(l => l.vals), (o.hlines || []).map(h => h.y)).filter(v => v !== null && v !== undefined && isFinite(v));
+  let mx = o.ymax != null ? o.ymax : Math.max(1, ...all) * 1.05;
+  if (o.ymax == null) { const e = Math.pow(10, Math.floor(Math.log10(mx))), f = mx / e; mx = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 4 ? 4 : f <= 8 ? 8 : 10) * e; }
+  let mn = o.ymin != null ? o.ymin : 0;
+  if (mx === mn) mx = mn + 1;
+  const x = i => L + (n === 1 ? (W - L - R) / 2 : (i + .5) * (W - L - R) / n);
+  const y = v => T + (H - T - B) * (1 - (v - mn) / (mx - mn));
+  let g = '';
+  for (let k = 0; k <= 4; k++) {
+    const v = mn + (mx - mn) * k / 4;
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#e4e4e4" stroke-width="1"/><text x="' + (L - 4) + '" y="' + (y(v) + 3) + '" font-size="9" fill="#6f6f6f" text-anchor="end">' + (mx - mn > 20 ? Math.round(v) : Math.round(v * 10) / 10) + '</text>';
+  }
+  const bw = Math.max(2, (W - L - R) / n * .62);
+  (o.bars || []).forEach((v, i) => { if (v === null || v === undefined) return; g += '<rect x="' + (x(i) - bw / 2) + '" y="' + y(v) + '" width="' + bw + '" height="' + Math.max(0, y(mn) - y(v)) + '" rx="2" fill="' + (o.barColor || '#111') + '"/>'; });
+  (o.hlines || []).forEach(h => { g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(h.y) + '" y2="' + y(h.y) + '" stroke="' + h.color + '" stroke-width="1.5" stroke-dasharray="4 3"/>'; });
+  (o.lines || []).forEach(l => {
+    let d = '', pen = false;
+    l.vals.forEach((v, i) => { if (v === null || v === undefined) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; });
+    g += '<path d="' + d + '" fill="none" stroke="' + l.color + '" stroke-width="2" stroke-linejoin="round"/>';
+    if (l.dots) l.vals.forEach((v, i) => { if (v !== null && v !== undefined) g += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="2.5" fill="' + l.color + '"/>'; });
+  });
+  const st = o.step || 1;
+  o.labels.forEach((t, i) => { if (i % st === (n - 1) % st) g += '<text x="' + x(i) + '" y="' + (H - 7) + '" font-size="9" fill="#6f6f6f" text-anchor="middle">' + esc(t) + '</text>'; });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg>';
+}
+const dm = iso => iso.slice(8) + '/' + iso.slice(5, 7);
+function monitoringHtml(m) {
+  const S = m.semaines, cur = S[S.length - 1], prev4 = S.slice(-5, -1).map(w => w.charge);
+  const avg4 = prev4.length ? prev4.reduce((a, b) => a + b, 0) / prev4.length : 0;
+  const ml = S.map(w => dm(w.semaine));
+  const ma = S.map((w, i) => i < 3 ? null : Math.round(S.slice(i - 3, i + 1).reduce((a, x) => a + x.charge, 0) / 4));
+  const rpeMoy = null;
+  const mo = cur.monotonie, stn = cur.strain;
+  const w7 = m.wellness7, w7p = m.wellness7prec;
+  const wBaisse = w7 !== null && w7p !== null && (w7 - w7p) <= -2;
+  const pct = avg4 ? Math.round((cur.charge / avg4 - 1) * 100) : null;
+  const nf = v => v === null || v === undefined ? '–' : Math.round(v).toLocaleString('fr-FR');
+  let h = '<div class="kpis">';
+  h += '<div class="kpi"><small>Charge sem.</small><b>' + nf(cur.charge) + '</b><i class="n">' + (pct === null ? 'UA' : (pct > 0 ? '+' : '') + pct + ' % vs 4 sem') + '</i></div>';
+  h += '<div class="kpi"><small>Séances</small><b>' + cur.faites + ' / ' + cur.prevues + '</b><i class="n">faites / prévues</i></div>';
+  h += '<div class="kpi"><small>Wellness 7 j</small><b>' + (w7 === null ? '–' : (Math.round(w7 * 10) / 10).toString().replace('.', ',')) + '</b><i class="' + (wBaisse ? 'w' : '') + '">' + (w7 === null ? '' : (wBaisse ? '⚠ baisse' : 'stable')) + '</i></div>';
+  h += '<div class="kpi"><small>Monotonie</small><b>' + (mo === null ? '–' : String(mo).replace('.', ',')) + '</b><i class="' + (mo !== null && mo > 2 ? 'w' : '') + '">' + (mo === null ? '' : (mo > 2 ? '⚠ élevée' : 'OK')) + '</i></div>';
+  h += '<div class="kpi"><small>Strain</small><b>' + nf(stn) + '</b><i class="' + (stn > 10000 ? 'c' : stn > 6000 ? 'w' : '') + '">' + (stn === null ? '' : (stn > 10000 ? 'critique' : stn > 6000 ? 'attention' : 'OK')) + '</i></div>';
+  h += '<div class="kpi"><small>Cumul 4 sem</small><b>' + nf(S.slice(-4).reduce((a, x) => a + x.charge, 0)) + '</b><i class="n">UA</i></div>';
+  h += '</div>';
+  const blk = (t, svg, lg) => '<div class="ch"><h4>' + t + '</h4>' + svg + (lg ? '<div class="lgd">' + lg + '</div>' : '') + '</div>';
+  h += blk('Charge hebdomadaire (UA = RPE × min)', chartSvg({ labels: ml, bars: S.map(w => w.charge), lines: [{ vals: ma, color: '#d9582a' }], step: 2 }), '<span><s style="background:#111"></s>Charge</span><span><s style="background:#d9582a"></s>Moyenne 4 sem</span>');
+  h += blk('Contrainte (strain)', chartSvg({ labels: ml, bars: S.map(w => w.strain), hlines: [{ y: 6000, color: '#e69a19' }, { y: 10000, color: '#c0261f' }], ymax: Math.max(11000, ...S.map(w => w.strain || 0)), step: 2 }), '<span><s style="background:#e69a19"></s>6 000</span><span><s style="background:#c0261f"></s>10 000</span>');
+  h += blk('Charge quotidienne, 28 jours', chartSvg({ labels: m.jours.map(d => dm(d.d)), bars: m.jours.map(d => d.charge), step: 7 }));
+  h += blk('Wellness quotidien (/25)', chartSvg({ labels: m.jours.map(d => dm(d.d)), lines: [{ vals: m.jours.map(d => d.wellness), color: '#2e8b6a', dots: true }], ymin: 5, ymax: 25, step: 7 }));
+  h += blk('Monotonie hebdomadaire', chartSvg({ labels: ml, lines: [{ vals: S.map(w => w.monotonie), color: '#111', dots: true }], hlines: [{ y: 2, color: '#c0261f' }], ymin: 0, ymax: Math.max(2.5, ...S.map(w => w.monotonie || 0)), step: 2 }), '<span><s style="background:#c0261f"></s>Seuil 2</span>');
+  h += blk('Séances faites vs prévues', chartSvg({ labels: ml, bars: S.map(w => w.prevues), barColor: '#c9c9c9', lines: [{ vals: S.map(w => w.faites), color: '#111', dots: true }], ymax: Math.max(4, ...S.map(w => w.prevues)) + 1, step: 2 }), '<span><s style="background:#c9c9c9"></s>Prévues</span><span><s style="background:#111"></s>Faites</span>');
+  return h;
+}
+
 function renderCoach() {
   $('#hello').textContent = 'Écran coach';
   $('#sub').textContent = 'Semaine du ' + fmt(D.semaine);
@@ -270,20 +343,33 @@ function renderCoach() {
       if (c.wellness) h += '<div class="li"><span>Dernier wellness (' + esc(fmt(c.wellness.date)) + ')</span><span>' + esc(c.wellness.score) + '/25 · ' + esc(c.wellness.detail.join('-')) + '</span></div>';
     }
     c.commentaires.forEach(m => { h += '<div class="cm"><small>' + esc(m.seance) + ' · ' + esc(fmt(m.jour)) + '</small>' + esc(m.texte) + '</div>'; });
+    if (c.monitoring) h += '<button class="mbtn" data-mon="' + esc(c.nom) + '">📈 Monitoring</button><div class="mon" data-for="' + esc(c.nom) + '" style="display:none"></div>';
     h += '</div>';
   });
   $('#app').innerHTML = h;
   const go = d => { params.set('semaine', addDays(D.semaine, d)); history.replaceState(null, '', '?' + params.toString()); D = null; load(); };
   $('#pv').onclick = () => go(-7); $('#nx').onclick = () => go(7);
+  document.querySelectorAll('[data-mon]').forEach(b => b.onclick = () => {
+    const box = [...document.querySelectorAll('.mon')].find(x => x.dataset.for === b.dataset.mon);
+    const c = D.coaches.find(x => x.nom === b.dataset.mon);
+    if (box.style.display === 'none') { if (!box.innerHTML) box.innerHTML = monitoringHtml(c.monitoring); box.style.display = 'block'; b.textContent = '▲ Masquer le monitoring'; }
+    else { box.style.display = 'none'; b.textContent = '📈 Monitoring'; }
+  });
 }
 
 // ===== mode démo (?demo=1) =====
+function demoMon() {
+  const ch = [0, 0, 0, 1410, 1620, 1440, 1620, 1530, 1410, 1560, 870, 1740, 1800].slice(-12);
+  const sem = ch.map((c, i) => ({ semaine: addDays('2026-12-14', -7 * (11 - i)), charge: c, monotonie: c ? Math.round((0.8 + (i % 4) * 0.12) * 100) / 100 : null, strain: c ? Math.round(c * (0.8 + (i % 4) * 0.12)) : null, wellness: 17, prevues: 4, faites: i < 11 ? 3 + (i % 2) : 0 }));
+  const jours = []; for (let k = 27; k >= 0; k--) jours.push({ d: addDays('2026-12-18', -k), charge: k % 2 ? 0 : 300 + (k * 37) % 400, wellness: k % 5 === 0 ? null : 14 + (k * 7) % 9 });
+  return { semaines: sem, jours: jours, wellness7: 17.2, wellness7prec: 18.1 };
+}
 function demo(method, p) {
   const t = '2026-12-18';
   if (method === 'POST') { return Promise.resolve({ ok: true }); }
   if (p.coach) return Promise.resolve({ coach: true, semaine: '2026-12-14', aujourdhui: t, coaches: [
     { nom: 'Enzo NAPOLI', suivi: true, prevues: 4, faites: 2, seances: [{ label: 'Séance 1', titre: 'Bas du corps', fait: true, jour: '2026-12-15' }, { label: 'Séance 2', titre: 'Haut du corps', fait: true, jour: '2026-12-16' }, { label: 'Jeudi', titre: 'Sortie running', fait: false }, { label: 'Samedi', titre: 'Sortie vélo', fait: false }], commentaires: [{ seance: 'Séance 1 · Bas du corps', jour: '2026-12-15', texte: 'Squat lourd, bonnes sensations.' }], wellness: { date: '2026-12-18', score: 19, detail: [4, 3, 4, 4, 4], com: '' }, wellnessAujourdhui: true, rpe: [{ seance: 'Séance 1', rpe: 8, duree: 65, charge: 520 }] },
-    { nom: 'Lea Martin', suivi: false, prevues: 3, faites: 3, seances: [], commentaires: [], wellness: null, wellnessAujourdhui: null, rpe: [] }] });
+    { nom: 'Lea Martin', suivi: false, prevues: 3, faites: 3, seances: [], commentaires: [], wellness: null, wellnessAujourdhui: null, rpe: [] }].map(c => { if (c.suivi) c.monitoring = demoMon(); return c; }) });
   const m = (b, e, s, r, tp, c, n) => ({ bloc: b, exo: e, series: s, reps: r, tempo: tp, charge: c, repos: '2\'', notes: n });
   return Promise.resolve({ nom: 'Enzo', suivi: true, aujourdhui: t, wellnessFait: false, semaines: [{ semaine: '2026-12-14', seances: [
     { id: 'a|1', label: 'Séance 1', titre: 'Bas du corps + pecs', type: 'Muscu', desc: 'Priorité à la qualité d\'exécution', retour: { fait: true, jour: '2026-12-15', commentaire: 'Squat lourd, bonnes sensations.' }, rows: [m('A', 'Squat arrière', 3, '6-8', '23X0', '89 kg (75%) · RIR 2', '3\'\' de pause en bas'), m('B1', 'Développé couché', 3, '8RM', '-', 'RIR 0', 'Enchaîner B1 et B2 sans repos'), m('B2', 'Écarté couché', 3, '8RM', '-', 'RIR 0', '')] },
