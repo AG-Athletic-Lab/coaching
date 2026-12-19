@@ -127,6 +127,8 @@ input[type=text],input[type=search]{width:100%;border:1.5px solid var(--line);bo
 .hl .x{border:0;background:transparent;color:#b3261e;font-size:16px;padding:2px 8px}
 .addm{width:100%;border:0;border-radius:14px;padding:13px;font-size:15px;font-weight:800;background:#111;color:#fff;margin:6px 0}
 .mbtn.alt{background:#fff;color:#111;border:1.5px solid #111}
+.foot{max-width:640px;margin:28px auto 0;padding:0 14px;text-align:center;font-size:12px;line-height:1.5;color:var(--mut)}
+.foot b{color:var(--ink)}
 </style>
 </head>
 <body>
@@ -136,9 +138,11 @@ input[type=text],input[type=search]{width:100%;border:1.5px solid var(--line);bo
   <div class="sub" id="sub">&nbsp;</div>
 </header>
 <main id="app"><div class="empty">Chargement…</div></main>
+<footer class="foot">© <span id="yr">2026</span> <b>AG Athletic Lab</b>. Tous droits réservés.<br>Application, programmes et contenus propriété exclusive d'AG Athletic Lab. Reproduction ou diffusion interdite sans autorisation.</footer>
 <div class="sheetbg" id="bg"><div class="sheet" id="sheet"></div></div>
 
 <script>
+document.getElementById('yr').textContent = new Date().getFullYear();
 // ====== CONFIG ======
 const API = 'https://script.google.com/macros/s/AKfycbwVKf1r5PcA151UC7WyB3Z4rB4FQ8_FJahds7L0E3H6CjHzb8_tiBq7DQzQcWooT2W4qQ/exec'; // URL du déploiement Apps Script (se termine par /exec)
 // ====================
