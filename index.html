@@ -57,6 +57,8 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .pay.late{border-left-color:#c22;background:#fdeeee}
 .pay em{display:block;font-style:normal;font-weight:800;margin-top:3px}
 .cpay{border-radius:10px;padding:7px 10px;margin:6px 0;font-size:13px;background:#eef7f1}
+.cpay{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cpay span{flex:1}
+.paybtn{border:0;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:800;background:#111;color:#fff}
 .cpay.soon{background:#fff3dc}.cpay.late{background:#fde3e3}
 .okmsg{background:#eef7f1;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.duo .ebtn{margin-top:0}
@@ -683,7 +685,7 @@ function renderCoach() {
   D.coaches.forEach(c => {
     const ok = c.prevues && c.faites === c.prevues;
     h += '<div class="cc"><h3>' + esc(c.nom) + '<span class="pill ' + (ok ? 'g' : (c.prevues ? 'o' : '')) + '">' + c.faites + '/' + c.prevues + ' séances</span></h3>';
-    { const P = payInfo(c.paiement); if (P) h += '<div class="cpay ' + P.cls + '">💳 ' + [P.montant, P.date ? 'échéance ' + P.date : ''].filter(Boolean).map(esc).join(' · ') + (P.jours !== null && P.jours < 0 ? ' · <b>en retard (' + (-P.jours) + ' j)</b>' : (P.cls === 'soon' ? ' · <b>bientôt</b>' : '')) + '</div>'; }
+    { const P = payInfo(c.paiement); if (P) h += '<div class="cpay ' + P.cls + '"><span>💳 ' + [P.montant, P.date ? 'échéance ' + P.date : (c.paiement.dernier ? 'payé le ' + fmtY(c.paiement.dernier) : '')].filter(Boolean).map(esc).join(' · ') + (P.jours !== null && P.jours < 0 ? ' · <b>en retard (' + (-P.jours) + ' j)</b>' : (P.cls === 'soon' ? ' · <b>bientôt</b>' : '')) + (c.paiement.periodicite ? ' <small>(' + esc(c.paiement.periodicite.toLowerCase()) + ')</small>' : '') + '</span>' + (P.date ? '<button class="paybtn" data-paye="' + esc(c.nom) + '">✓ Payé</button>' : '') + '</div>'; }
     if (c.note) h += '<div class="cnote">📝 <b>Note de la semaine :</b> ' + esc(c.note) + '</div>';
     c.seances.forEach((s, k) => {
       const key = 'sea:' + c.nom + ':' + s.label, o = OPEN[key];
@@ -725,6 +727,14 @@ function renderCoach() {
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
     const c = D.coaches.find(x => x.nom === b.dataset.edit), k = +b.dataset.k;
     openEditSeance(c, k >= 0 ? c.seances[k] : null);
+  });
+  document.querySelectorAll('[data-paye]').forEach(b => b.onclick = async () => {
+    const c = D.coaches.find(x => x.nom === b.dataset.paye), p = c.paiement || {}, per = (p.periodicite || 'Mensuelle').toLowerCase();
+    const suite = per.startsWith('ponct') ? 'L\'échéance sera retirée.' : 'La prochaine échéance passera ' + (per.startsWith('trim') ? '3 mois' : per.startsWith('ann') ? '1 an' : '1 mois') + ' plus tard.';
+    if (!confirm('Paiement reçu de ' + c.nom + ' (échéance du ' + fmtY(p.echeance) + ') ? ' + suite)) return;
+    b.disabled = true; b.textContent = '…';
+    try { const r = await call('POST', { action: 'paye', coach: COACH, nom: c.nom }); if (r.error) throw new Error(r.error); c.paiement = r.paiement; renderCoach(); }
+    catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = '✓ Payé'; }
   });
   document.querySelectorAll('[data-cpw]').forEach(b => b.onclick = () => openCopy(D.coaches.find(x => x.nom === b.dataset.cpw), null));
   const cm = nom => { const c = D.coaches.find(x => x.nom === nom); const m = c.mesures || { types: [], histo: {} }; if (!m.types.length) m.types = D.typesMesures || []; return m; };
