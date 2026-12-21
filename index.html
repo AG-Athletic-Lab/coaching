@@ -540,7 +540,11 @@ function monitoringHtml(m, suivi) {
 // ===== mesures (poids, taille, tests…) =====
 const OPEN = {};
 const nfr = v => String(Math.round(v * 100) / 100).replace('.', ',');
-const mmss = v => { const t = Math.round(Math.abs(v)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); };
+const mmss = v => { const t = Math.round(Math.abs(v)), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), z = x => ('0' + x).slice(-2); return h ? h + ':' + z(m) + ':' + z(t % 60) : m + ':' + z(t % 60); };
+// Courses : distance tirée du nom de la mesure (5 km, 10 km, semi, marathon, « 15 km »…)
+const raceKm = n => { n = String(n || '').toLowerCase(); if (/semi/.test(n)) return 21.0975; if (/marathon/.test(n)) return 42.195; const m = /(\d+(?:[.,]\d+)?)\s*km\b/.exec(n); return m ? +m[1].replace(',', '.') : 0; };
+const toSec = s => { s = String(s || '').trim().replace(/[hH']/g, ':').replace(/"/g, ''); if (!/^\d+(:\d{1,2}){0,2}$/.test(s)) return NaN; return s.split(':').reduce((a, x) => a * 60 + +x, 0); };
+const allTxt = (n, t, v) => { const km = raceKm(n); return km && t && t.unite === 'mm:ss' && +v > 0 ? paceTxt(km / (+v / 3600)) + '/km' : ''; };
 const rm1 = (n, v) => { const m = /(\d+)\s*RM/i.exec(n || ''); const r = m ? +m[1] : 0, x = parseFloat(String(v).replace(',', '.')); if (!r || r === 1 || r >= 37 || isNaN(x)) return null; return Math.round(x * 36 / (37 - r) * 10) / 10; };
 const rmTxt = (n, t, v) => { const e = rm1(n, v); return e === null ? '' : '1RM théorique ' + nfr(e) + (t && t.unite ? ' ' + t.unite : ''); };
 const fv = (t, v) => t && t.unite === 'mm:ss' ? mmss(v) : nfr(v) + (t && t.unite ? ' ' + t.unite : '');
@@ -562,14 +566,14 @@ function mesHtml(M, who) {
     let chips = '';
     if (H.length > 1) chips += dchip(t, H[H.length - 2].valeur, last.valeur, 'vs préc.');
     if (H.length > 2) chips += dchip(t, H[0].valeur, last.valeur, 'depuis début');
-    h += '<div class="mc' + (OPEN[key(n)] ? ' open' : '') + '" data-mk="' + esc(key(n)) + '"><div class="mh"><div><div class="mn">' + esc(n) + '</div><div class="md">' + esc(fmt(last.date)) + ' · ' + H.length + ' mesure' + (H.length > 1 ? 's' : '') + '</div></div><div class="mv"><b>' + esc(fv(t, last.valeur)) + '</b>' + (rmTxt(n, t, last.valeur) ? '<div class="rm1">≈ ' + esc(rmTxt(n, t, last.valeur)) + '</div>' : '') + '<div>' + chips + '</div></div></div><div class="mb">';
+    h += '<div class="mc' + (OPEN[key(n)] ? ' open' : '') + '" data-mk="' + esc(key(n)) + '"><div class="mh"><div><div class="mn">' + esc(n) + '</div><div class="md">' + esc(fmt(last.date)) + ' · ' + H.length + ' mesure' + (H.length > 1 ? 's' : '') + '</div></div><div class="mv"><b>' + esc(fv(t, last.valeur)) + '</b>' + (rmTxt(n, t, last.valeur) ? '<div class="rm1">≈ ' + esc(rmTxt(n, t, last.valeur)) + '</div>' : '') + (allTxt(n, t, last.valeur) ? '<div class="rm1">' + esc(allTxt(n, t, last.valeur)) + '</div>' : '') + '<div>' + chips + '</div></div></div><div class="mb">';
     if (H.length > 1) {
       const vals = H.map(x => x.valeur), mn = Math.min(...vals), mx = Math.max(...vals), pad = (mx - mn) * .25 || Math.abs(mx) * .05 || 1;
       h += chartSvg({ labels: H.map(x => dm(x.date)), lines: [{ vals: vals, color: '#111', dots: true }], ymin: mn - pad, ymax: mx + pad, step: Math.ceil(H.length / 6) });
     }
     H.slice().reverse().forEach(x => {
       const can = who.coach || x.par === 'Coaché';
-      h += '<div class="hl"><span>' + esc(fmt(x.date)) + ' · <b>' + esc(fv(t, x.valeur)) + '</b>' + (rmTxt(n, t, x.valeur) ? ' <small>(≈ ' + esc(rmTxt(n, t, x.valeur)) + ')</small>' : '') + (x.com ? '<br><small>' + esc(x.com) + '</small>' : '') + '</span><span><small>' + esc(x.par) + '</small>' + (can ? '<button class="x" data-delm="' + esc(x.id) + '" data-nom="' + esc(who.nom || '') + '" aria-label="Supprimer">✕</button>' : '') + '</span></div>';
+      h += '<div class="hl"><span>' + esc(fmt(x.date)) + ' · <b>' + esc(fv(t, x.valeur)) + '</b>' + (rmTxt(n, t, x.valeur) ? ' <small>(≈ ' + esc(rmTxt(n, t, x.valeur)) + ')</small>' : '') + (allTxt(n, t, x.valeur) ? ' <small>(' + esc(allTxt(n, t, x.valeur)) + ')</small>' : '') + (x.com ? '<br><small>' + esc(x.com) + '</small>' : '') + '</span><span><small>' + esc(x.par) + '</small>' + (can ? '<button class="x" data-delm="' + esc(x.id) + '" data-nom="' + esc(who.nom || '') + '" aria-label="Supprimer">✕</button>' : '') + '</span></div>';
     });
     h += '</div></div>';
   });
@@ -603,7 +607,8 @@ function openMesure(M, w) {
   h += '<div id="mnewcat" style="display:none"><label class="f">Nom de la catégorie</label><input type="text" id="mnc" maxlength="30" placeholder="ex. Mobilité"></div>';
   h += '<label class="f">Mesure</label><select id="ms">' + opts + '</select>';
   h += '<div id="mnew" style="display:none"><label class="f">Nom de la mesure</label><input type="text" id="mn" maxlength="60" placeholder="ex. Squat 3RM"><div class="row2"><div><label class="f">Unité</label><input type="text" id="mu" maxlength="12" placeholder="kg, cm, reps, mm:ss"></div><div><label class="f">Meilleur si</label><select id="msn"><option value="hausse">augmente</option><option value="baisse">diminue</option><option value="neutre">neutre</option></select></div></div></div>';
-  h += '<label class="f">Valeur <span id="mh" style="font-weight:400;color:var(--mut)"></span></label><input type="text" inputmode="decimal" id="mv" autocomplete="off">';
+  h += '<div id="mrace" style="display:none"><label class="f">Nom de la course (facultatif)</label><input type="text" id="mrn" maxlength="60" placeholder="ex. 10 km Prom\'Classic"></div>';
+  h += '<label class="f">Valeur <span id="mh" style="font-weight:400;color:var(--mut)"></span></label><input type="text" inputmode="decimal" id="mv" autocomplete="off"><div id="mpace" class="rm1"></div>';
   h += '<label class="f">Date</label><input type="date" id="md" value="' + today + '"' + (w.coach ? '' : ' max="' + today + '"') + '>';
   h += '<label class="f">Commentaire (facultatif)</label><textarea id="mc2" placeholder="Conditions, matériel, ressenti…"></textarea>';
   h += '<div class="btns"><button class="btn ghost" id="cl">Annuler</button><button class="btn ok" id="sv">Enregistrer</button></div>';
@@ -618,8 +623,12 @@ function openMesure(M, w) {
   $('#ms').onchange = () => {
     const v = $('#ms').value, t = list.find(x => x.nom === v);
     $('#mnew').style.display = v === '__new' ? 'block' : 'none';
-    $('#mh').textContent = t ? (t.unite === 'mm:ss' ? '(minutes:secondes, ex. 22:30)' : t.unite ? '(' + t.unite + ')' : '') : '';
+    const race = t && t.unite === 'mm:ss' && raceKm(v);
+    $('#mrace').style.display = race ? 'block' : 'none';
+    $('#mh').textContent = t ? (race ? '(temps total, ex. 45:30 ou 1:38:20)' : t.unite === 'mm:ss' ? '(minutes:secondes, ex. 22:30)' : t.unite ? '(' + t.unite + ')' : '') : '';
+    $('#mv').oninput();
   };
+  $('#mv').oninput = () => { const v = $('#ms').value, t = list.find(x => x.nom === v), sec = toSec($('#mv').value); $('#mpace').textContent = t && t.unite === 'mm:ss' && raceKm(v) && sec > 0 ? 'Allure moyenne : ' + allTxt(v, t, sec) + ' (' + (raceKm(v) / (sec / 3600)).toFixed(1).replace('.', ',') + ' km/h)' : ''; };
   $('#sv').onclick = async () => {
     let nom = $('#ms').value;
     if (!nom) { alert('Choisis une mesure.'); return; }
@@ -627,6 +636,9 @@ function openMesure(M, w) {
     if (nom === '__new') { nom = $('#mn').value.trim(); b.unite = $('#mu').value.trim(); b.sens = $('#msn').value; b.categorie = $('#mcat').value === '__newcat' ? $('#mnc').value.trim() : $('#mcat').value; if (!nom) { alert('Donne un nom à la mesure.'); return; } }
     b.mesure = nom;
     if (!String(b.valeur).trim()) { alert('Indique la valeur.'); return; }
+    { const t = list.find(x => x.nom === nom), u = t ? t.unite : b.unite;
+      if (u === 'mm:ss') { const sec = toSec(b.valeur); if (!(sec > 0)) { alert('Écris le temps sous la forme 45:30 ou 1:38:20.'); return; } b.valeur = String(sec); }
+      const rn = $('#mrace').style.display !== 'none' ? $('#mrn').value.trim() : ''; if (rn) b.commentaire = '🏁 ' + rn + (b.commentaire.trim() ? ' · ' + b.commentaire.trim() : ''); }
     if (w.coach) { b.coach = COACH; b.nom = w.nom; } else b.j = J;
     $('#sv').disabled = true; $('#sv').textContent = '…';
     try { const r = await call('POST', b); if (r.error) throw new Error(r.error); closeSheet(); await load(); }
