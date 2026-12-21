@@ -58,6 +58,10 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .pay em{display:block;font-style:normal;font-weight:800;margin-top:3px}
 .cpay{border-radius:10px;padding:7px 10px;margin:6px 0;font-size:13px;background:#eef7f1}
 .cpay{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cpay span{flex:1}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.kpis div{background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:0 2px 12px rgba(0,0,0,.07)}.kpis small{display:block;color:var(--mut);font-size:12px}.kpis b{font-size:20px}
+.fbars{display:flex;align-items:flex-end;gap:4px;height:130px;padding-top:14px}.fbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:10px;color:var(--mut)}.fbars i{display:block;width:100%;background:#111;border-radius:4px 4px 0 0;min-height:1px}.fbars .v{font-size:9px;color:#111}
+.xdel{border:0;background:transparent;color:#a12;font-weight:800;font-size:14px;padding:2px 4px}
+.payset{border:0;background:transparent;font-size:14px;padding:2px 4px}
 .paybtn{border:0;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:800;background:#111;color:#fff}
 .cpay.soon{background:#fff3dc}.cpay.late{background:#fde3e3}
 .okmsg{background:#eef7f1;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
@@ -678,14 +682,105 @@ function openSaveType(x, back) {
   };
 }
 
+// ===== Paiement (fiche coach) et Finances =====
+const PERS = ['Mensuelle', 'Trimestrielle', 'Annuelle', 'Ponctuelle'];
+const today_ = () => { const d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+function openPayEdit(c) {
+  const p = c.paiement || {};
+  let h = '<h2>Paiement</h2><p>' + esc(c.nom) + '</p>';
+  h += '<label class="f">Montant du programme (€)</label><input type="text" inputmode="decimal" id="pe_m" value="' + esc(p.montant === '' || p.montant == null ? '' : String(p.montant).replace('.', ',')) + '" placeholder="ex. 150">';
+  h += '<label class="f">Prochaine échéance</label><input type="date" id="pe_e" value="' + esc(p.echeance || '') + '">';
+  h += '<label class="f">Périodicité</label><select class="fs" id="pe_p">' + PERS.map(x => '<option' + (x === (p.periodicite || 'Mensuelle') ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>';
+  h += '<div class="btns"><button class="btn ghost" id="pe_x">Annuler</button><button class="btn ok" id="pe_ok">Enregistrer</button></div>';
+  sheet(h);
+  $('#pe_x').onclick = closeSheet;
+  $('#pe_ok').onclick = async () => {
+    const b = $('#pe_ok'); b.disabled = true; b.textContent = '…';
+    try { const r = await call('POST', { action: 'payEdit', coach: COACH, nom: c.nom, montant: $('#pe_m').value, echeance: $('#pe_e').value, periodicite: $('#pe_p').value }); if (r.error) throw new Error(r.error); c.paiement = r.paiement; closeSheet(); renderCoach(); }
+    catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = 'Enregistrer'; }
+  };
+}
+function openPaye(c) {
+  const p = c.paiement || {}, per = (p.periodicite || 'Mensuelle').toLowerCase();
+  const suite = per.startsWith('ponct') ? 'L\'échéance sera retirée.' : 'La prochaine échéance passera ' + (per.startsWith('trim') ? '3 mois' : per.startsWith('ann') ? '1 an' : '1 mois') + ' plus tard.';
+  let h = '<h2>Paiement reçu</h2><p>' + esc(c.nom) + (p.echeance ? ' · échéance du ' + esc(fmtY(p.echeance)) : '') + '</p>';
+  h += '<label class="f">Montant encaissé (€)</label><input type="text" inputmode="decimal" id="py_m" value="' + esc(p.montant === '' || p.montant == null ? '' : String(p.montant).replace('.', ',')) + '">';
+  h += '<label class="f">Date du paiement</label><input type="date" id="py_d" value="' + today_() + '">';
+  h += '<label class="f">Note (facultatif)</label><input type="text" id="py_n" placeholder="virement, espèces…">';
+  h += '<div class="lg">' + esc(suite) + ' Le paiement est ajouté à tes finances.</div>';
+  h += '<div class="btns"><button class="btn ghost" id="py_x">Annuler</button><button class="btn ok" id="py_ok">Valider</button></div>';
+  sheet(h);
+  $('#py_x').onclick = closeSheet;
+  $('#py_ok').onclick = async () => {
+    const b = $('#py_ok'); b.disabled = true; b.textContent = '…';
+    try { const r = await call('POST', { action: 'paye', coach: COACH, nom: c.nom, montant: $('#py_m').value, date: $('#py_d').value, note: $('#py_n').value }); if (r.error) throw new Error(r.error); c.paiement = r.paiement; D.finance = r.finance; closeSheet(); renderCoach(); }
+    catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = 'Valider'; }
+  };
+}
+function openEncAdd() {
+  let h = '<h2>Ajouter un encaissement</h2>';
+  h += '<label class="f">Coaché</label><select class="fs" id="ea_c">' + D.coaches.map(x => '<option>' + esc(x.nom) + '</option>').join('') + '</select>';
+  h += '<label class="f">Montant (€)</label><input type="text" inputmode="decimal" id="ea_m" placeholder="ex. 150">';
+  h += '<label class="f">Date</label><input type="date" id="ea_d" value="' + today_() + '">';
+  h += '<label class="f">Note (facultatif)</label><input type="text" id="ea_n" placeholder="bilan, séance à l\'unité…">';
+  h += '<div class="lg">N\'avance pas l\'échéance : pour un paiement de programme, utilise plutôt « ✓ Payé » sur la fiche du coaché.</div>';
+  h += '<div class="btns"><button class="btn ghost" id="ea_x">Annuler</button><button class="btn ok" id="ea_ok">Ajouter</button></div>';
+  sheet(h);
+  $('#ea_x').onclick = closeSheet;
+  $('#ea_ok').onclick = async () => {
+    const b = $('#ea_ok'); b.disabled = true; b.textContent = '…';
+    try { const r = await call('POST', { action: 'encAdd', coach: COACH, nom: $('#ea_c').value, montant: $('#ea_m').value, date: $('#ea_d').value, note: $('#ea_n').value }); if (r.error) throw new Error(r.error); D.finance = r.finance; closeSheet(); renderCoach(); }
+    catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = 'Ajouter'; }
+  };
+}
+function financeHtml() {
+  const F = (D.finance || []).slice().sort((a, b) => b.date.localeCompare(a.date) || b.ligne - a.ligne);
+  const t = today_(), mois = t.slice(0, 7), an = t.slice(0, 4);
+  const sum = a => a.reduce((s, x) => s + (Number(x.montant) || 0), 0);
+  const encMois = sum(F.filter(x => x.date.slice(0, 7) === mois)), encAn = sum(F.filter(x => x.date.slice(0, 4) === an)), encTot = sum(F);
+  const fin = addDays(mois + '-01', 40).slice(0, 7) + '-01';
+  const pay = D.coaches.map(c => ({ nom: c.nom, p: c.paiement || {} })).filter(x => x.p.echeance && Number(x.p.montant));
+  const retard = pay.filter(x => x.p.echeance < t), aVenir = pay.filter(x => x.p.echeance >= t && x.p.echeance < fin);
+  const fac = per => { per = String(per || 'mensuelle').toLowerCase(); return per.startsWith('trim') ? 1 / 3 : per.startsWith('ann') ? 1 / 12 : per.startsWith('ponct') ? 0 : 1; };
+  const mrr = D.coaches.reduce((s, c) => s + (c.paiement && Number(c.paiement.montant) ? Number(c.paiement.montant) * fac(c.paiement.periodicite) : 0), 0);
+  let h = '<div class="kpis"><div><small>Encaissé ce mois</small><b>' + euros(encMois) + '</b></div><div><small>Encaissé en ' + an + '</small><b>' + euros(encAn) + '</b></div><div><small>Total encaissé</small><b>' + euros(encTot) + '</b></div><div><small>Revenu mensuel prévu</small><b>' + euros(Math.round(mrr * 100) / 100) + '</b></div></div>';
+  // 12 derniers mois
+  const ms = []; for (let i = 11; i >= 0; i--) { const d = new Date(+an, +t.slice(5, 7) - 1 - i, 15); ms.push(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2)); }
+  const vals = ms.map(k => sum(F.filter(x => x.date.slice(0, 7) === k))), mx = Math.max(1, ...vals);
+  h += '<div class="cc"><h3>Encaissements par mois</h3><div class="fbars">' + ms.map((k, i) => '<div title="' + esc(euros(vals[i]) || '0 €') + '"><span class="v">' + (vals[i] ? Math.round(vals[i]) : '') + '</span><i style="height:' + Math.round(100 * vals[i] / mx) + '%"></i><span>' + MOIS[+k.slice(5) - 1].replace('.', '').slice(0, 4) + '</span></div>').join('') + '</div></div>';
+  h += '<div class="cc"><h3>En retard<span class="pill ' + (retard.length ? 'o' : 'g') + '">' + euros(sum(retard.map(x => x.p))) + '</span></h3>' + (retard.length ? retard.map(x => '<div class="li"><span>' + esc(x.nom) + ' · ' + esc(fmtY(x.p.echeance)) + '</span><span><b>' + esc(euros(x.p.montant)) + '</b> <button class="paybtn" data-paye="' + esc(x.nom) + '">✓ Payé</button></span></div>').join('') : '<div class="li"><span>Aucun retard 👍</span></div>') + '</div>';
+  h += '<div class="cc"><h3>À encaisser d\'ici fin du mois prochain<span class="pill">' + euros(sum(aVenir.map(x => x.p))) + '</span></h3>' + (aVenir.length ? aVenir.sort((a, b) => a.p.echeance.localeCompare(b.p.echeance)).map(x => '<div class="li"><span>' + esc(x.nom) + ' · ' + esc(fmtY(x.p.echeance)) + '</span><span><b>' + esc(euros(x.p.montant)) + '</b> <button class="paybtn" data-paye="' + esc(x.nom) + '">✓ Payé</button></span></div>').join('') : '<div class="li"><span>Rien de prévu</span></div>') + '</div>';
+  const noms = [...new Set(F.map(x => x.nom))];
+  if (noms.length) h += '<div class="cc"><h3>Par coaché</h3>' + noms.map(n => ({ n, a: sum(F.filter(x => x.nom === n && x.date.slice(0, 4) === an)), t: sum(F.filter(x => x.nom === n)) })).sort((a, b) => b.t - a.t).map(x => '<div class="li"><span>' + esc(x.n) + '</span><span>' + esc(euros(x.a) || '0 €') + ' en ' + an + ' · <b>' + esc(euros(x.t)) + '</b> au total</span></div>').join('') + '</div>';
+  h += '<div class="cc"><h3>Historique des encaissements</h3><button class="ebtn alt" id="enc_add" style="margin-top:0;margin-bottom:6px">＋ Ajouter un encaissement</button>' + (F.length ? F.map(x => '<div class="li"><span>' + esc(fmtY(x.date)) + ' · ' + esc(x.nom) + (x.note ? ' <small>(' + esc(x.note) + ')</small>' : '') + '</span><span><b>' + esc(euros(x.montant)) + '</b> <button class="xdel" data-encdel="' + x.ligne + '" data-nom="' + esc(x.nom) + '">✕</button></span></div>').join('') : '<div class="li"><span>Aucun encaissement pour l\'instant. Ils s\'ajoutent quand tu appuies sur « ✓ Payé ».</span></div>') + '</div>';
+  return h;
+}
+function bindFinance() {
+  if ($('#enc_add')) $('#enc_add').onclick = openEncAdd;
+  document.querySelectorAll('[data-encdel]').forEach(b => b.onclick = async () => {
+    if (!confirm('Supprimer cet encaissement de ' + b.dataset.nom + ' ? (l\'échéance du coaché ne change pas)')) return;
+    b.disabled = true;
+    try { const r = await call('POST', { action: 'encDel', coach: COACH, ligne: +b.dataset.encdel, nom: b.dataset.nom }); if (r.error) throw new Error(r.error); D.finance = r.finance; renderCoach(); }
+    catch (e) { alert('Échec : ' + e.message); b.disabled = false; }
+  });
+}
+let CVIEW = 'coaches';
+
 function renderCoach() {
   $('#hello').textContent = 'Écran coach';
+  const ctabs = '<div class="tabs"><button data-ct="coaches" class="' + (CVIEW === 'coaches' ? 'on' : '') + '">Coachés</button><button data-ct="fin" class="' + (CVIEW === 'fin' ? 'on' : '') + '">💶 Finances</button></div>';
+  const bindCt = () => document.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { CVIEW = b.dataset.ct; renderCoach(); });
+  const bindPay = () => {
+    document.querySelectorAll('[data-paye]').forEach(b => b.onclick = () => openPaye(D.coaches.find(x => x.nom === b.dataset.paye)));
+    document.querySelectorAll('[data-payset]').forEach(b => b.onclick = () => openPayEdit(D.coaches.find(x => x.nom === b.dataset.payset)));
+  };
+  if (CVIEW === 'fin') { $('#sub').textContent = 'Encaissements et échéances'; $('#app').innerHTML = ctabs + financeHtml(); bindCt(); bindPay(); bindFinance(); return; }
   $('#sub').textContent = 'Semaine du ' + fmt(D.semaine);
-  let h = '<div class="weeknav"><button id="pv">‹</button><div class="w"><b>Semaine du ' + fmt(D.semaine) + '</b><span>au ' + fmt(addDays(D.semaine, 6)) + '</span></div><button id="nx">›</button></div>';
+  let h = ctabs + '<div class="weeknav"><button id="pv">‹</button><div class="w"><b>Semaine du ' + fmt(D.semaine) + '</b><span>au ' + fmt(addDays(D.semaine, 6)) + '</span></div><button id="nx">›</button></div>';
   D.coaches.forEach(c => {
     const ok = c.prevues && c.faites === c.prevues;
     h += '<div class="cc"><h3>' + esc(c.nom) + '<span class="pill ' + (ok ? 'g' : (c.prevues ? 'o' : '')) + '">' + c.faites + '/' + c.prevues + ' séances</span></h3>';
-    { const P = payInfo(c.paiement); if (P) h += '<div class="cpay ' + P.cls + '"><span>💳 ' + [P.montant, P.date ? 'échéance ' + P.date : (c.paiement.dernier ? 'payé le ' + fmtY(c.paiement.dernier) : '')].filter(Boolean).map(esc).join(' · ') + (P.jours !== null && P.jours < 0 ? ' · <b>en retard (' + (-P.jours) + ' j)</b>' : (P.cls === 'soon' ? ' · <b>bientôt</b>' : '')) + (c.paiement.periodicite ? ' <small>(' + esc(c.paiement.periodicite.toLowerCase()) + ')</small>' : '') + '</span>' + (P.date ? '<button class="paybtn" data-paye="' + esc(c.nom) + '">✓ Payé</button>' : '') + '</div>'; }
+    { const P = payInfo(c.paiement); h += P ? '<div class="cpay ' + P.cls + '"><span>💳 ' + [P.montant, P.date ? 'échéance ' + P.date : (c.paiement.dernier ? 'payé le ' + fmtY(c.paiement.dernier) : '')].filter(Boolean).map(esc).join(' · ') + (P.jours !== null && P.jours < 0 ? ' · <b>en retard (' + (-P.jours) + ' j)</b>' : (P.cls === 'soon' ? ' · <b>bientôt</b>' : '')) + (c.paiement.periodicite ? ' <small>(' + esc(c.paiement.periodicite.toLowerCase()) + ')</small>' : '') + '</span><button class="payset" data-payset="' + esc(c.nom) + '" title="Modifier">✏️</button>' + (P.date ? '<button class="paybtn" data-paye="' + esc(c.nom) + '">✓ Payé</button>' : '') + '</div>' : '<div class="cpay"><span style="color:var(--mut)">💳 Aucun paiement renseigné</span><button class="paybtn" data-payset="' + esc(c.nom) + '">＋ Paiement</button></div>'; }
     if (c.note) h += '<div class="cnote">📝 <b>Note de la semaine :</b> ' + esc(c.note) + '</div>';
     c.seances.forEach((s, k) => {
       const key = 'sea:' + c.nom + ':' + s.label, o = OPEN[key];
@@ -728,14 +823,7 @@ function renderCoach() {
     const c = D.coaches.find(x => x.nom === b.dataset.edit), k = +b.dataset.k;
     openEditSeance(c, k >= 0 ? c.seances[k] : null);
   });
-  document.querySelectorAll('[data-paye]').forEach(b => b.onclick = async () => {
-    const c = D.coaches.find(x => x.nom === b.dataset.paye), p = c.paiement || {}, per = (p.periodicite || 'Mensuelle').toLowerCase();
-    const suite = per.startsWith('ponct') ? 'L\'échéance sera retirée.' : 'La prochaine échéance passera ' + (per.startsWith('trim') ? '3 mois' : per.startsWith('ann') ? '1 an' : '1 mois') + ' plus tard.';
-    if (!confirm('Paiement reçu de ' + c.nom + ' (échéance du ' + fmtY(p.echeance) + ') ? ' + suite)) return;
-    b.disabled = true; b.textContent = '…';
-    try { const r = await call('POST', { action: 'paye', coach: COACH, nom: c.nom }); if (r.error) throw new Error(r.error); c.paiement = r.paiement; renderCoach(); }
-    catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = '✓ Payé'; }
-  });
+  bindCt(); bindPay();
   document.querySelectorAll('[data-cpw]').forEach(b => b.onclick = () => openCopy(D.coaches.find(x => x.nom === b.dataset.cpw), null));
   const cm = nom => { const c = D.coaches.find(x => x.nom === nom); const m = c.mesures || { types: [], histo: {} }; if (!m.types.length) m.types = D.typesMesures || []; return m; };
   document.querySelectorAll('.mesbox').forEach(box => bindMes(box, cm, nom => ({ coach: true, nom: nom })));
