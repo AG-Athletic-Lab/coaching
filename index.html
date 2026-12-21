@@ -51,6 +51,7 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .ex:first-of-type{border-top:0}
 .bl{width:30px;height:30px;border-radius:10px;background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c);font-weight:800;font-size:13px;display:grid;place-items:center;flex:none}
 .ex .n{font-weight:700;font-size:15px}
+.rm1{font-size:12px;font-weight:700;color:#0c6b48;margin-top:2px}
 .ex .grp{display:inline-block;font-size:11px;font-weight:700;color:var(--mut);background:var(--bg);border-radius:20px;padding:2px 8px;margin-top:3px}
 .ex .q{font-size:14px;margin-top:2px;font-weight:700;color:var(--c)}
 .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -359,6 +360,8 @@ function monitoringHtml(m) {
 const OPEN = {};
 const nfr = v => String(Math.round(v * 100) / 100).replace('.', ',');
 const mmss = v => { const t = Math.round(Math.abs(v)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); };
+const rm1 = (n, v) => { const m = /(\d+)\s*RM/i.exec(n || ''); const r = m ? +m[1] : 0, x = parseFloat(String(v).replace(',', '.')); if (!r || r === 1 || r >= 37 || isNaN(x)) return null; return Math.round(x * 36 / (37 - r) * 10) / 10; };
+const rmTxt = (n, t, v) => { const e = rm1(n, v); return e === null ? '' : '1RM théorique ' + nfr(e) + (t && t.unite ? ' ' + t.unite : ''); };
 const fv = (t, v) => t && t.unite === 'mm:ss' ? mmss(v) : nfr(v) + (t && t.unite ? ' ' + t.unite : '');
 function dchip(t, a, b, lbl) {
   const d = b - a; if (!isFinite(d)) return '';
@@ -378,14 +381,14 @@ function mesHtml(M, who) {
     let chips = '';
     if (H.length > 1) chips += dchip(t, H[H.length - 2].valeur, last.valeur, 'vs préc.');
     if (H.length > 2) chips += dchip(t, H[0].valeur, last.valeur, 'depuis début');
-    h += '<div class="mc' + (OPEN[key(n)] ? ' open' : '') + '" data-mk="' + esc(key(n)) + '"><div class="mh"><div><div class="mn">' + esc(n) + '</div><div class="md">' + esc(fmt(last.date)) + ' · ' + H.length + ' mesure' + (H.length > 1 ? 's' : '') + '</div></div><div class="mv"><b>' + esc(fv(t, last.valeur)) + '</b><div>' + chips + '</div></div></div><div class="mb">';
+    h += '<div class="mc' + (OPEN[key(n)] ? ' open' : '') + '" data-mk="' + esc(key(n)) + '"><div class="mh"><div><div class="mn">' + esc(n) + '</div><div class="md">' + esc(fmt(last.date)) + ' · ' + H.length + ' mesure' + (H.length > 1 ? 's' : '') + '</div></div><div class="mv"><b>' + esc(fv(t, last.valeur)) + '</b>' + (rmTxt(n, t, last.valeur) ? '<div class="rm1">≈ ' + esc(rmTxt(n, t, last.valeur)) + '</div>' : '') + '<div>' + chips + '</div></div></div><div class="mb">';
     if (H.length > 1) {
       const vals = H.map(x => x.valeur), mn = Math.min(...vals), mx = Math.max(...vals), pad = (mx - mn) * .25 || Math.abs(mx) * .05 || 1;
       h += chartSvg({ labels: H.map(x => dm(x.date)), lines: [{ vals: vals, color: '#111', dots: true }], ymin: mn - pad, ymax: mx + pad, step: Math.ceil(H.length / 6) });
     }
     H.slice().reverse().forEach(x => {
       const can = who.coach || x.par === 'Coaché';
-      h += '<div class="hl"><span>' + esc(fmt(x.date)) + ' · <b>' + esc(fv(t, x.valeur)) + '</b>' + (x.com ? '<br><small>' + esc(x.com) + '</small>' : '') + '</span><span><small>' + esc(x.par) + '</small>' + (can ? '<button class="x" data-delm="' + esc(x.id) + '" data-nom="' + esc(who.nom || '') + '" aria-label="Supprimer">✕</button>' : '') + '</span></div>';
+      h += '<div class="hl"><span>' + esc(fmt(x.date)) + ' · <b>' + esc(fv(t, x.valeur)) + '</b>' + (rmTxt(n, t, x.valeur) ? ' <small>(≈ ' + esc(rmTxt(n, t, x.valeur)) + ')</small>' : '') + (x.com ? '<br><small>' + esc(x.com) + '</small>' : '') + '</span><span><small>' + esc(x.par) + '</small>' + (can ? '<button class="x" data-delm="' + esc(x.id) + '" data-nom="' + esc(who.nom || '') + '" aria-label="Supprimer">✕</button>' : '') + '</span></div>';
     });
     h += '</div></div>';
   });
