@@ -133,6 +133,22 @@ textarea{min-height:84px;resize:vertical}
 select{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
 input[type=text],input[type=search]{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
 .mc{background:var(--card);border-radius:16px;margin:10px 0;box-shadow:0 2px 12px rgba(0,0,0,.07);overflow:hidden}
+.sli{cursor:pointer}
+.sli .sv{color:var(--mut);font-size:12px;margin-left:6px}
+.sdet{background:var(--bg);border-radius:12px;padding:8px 10px;margin:4px 0 8px;font-size:13px}
+.sdet .dr{padding:5px 0;border-top:1px solid var(--line)}
+.sdet .dr:first-child{border-top:0}
+.sdet .dr b{font-size:14px}
+.sdet .dd{color:var(--mut);white-space:pre-wrap;margin-bottom:6px}
+.ebtn{border:0;border-radius:10px;padding:9px 12px;font-size:13px;font-weight:800;background:#111;color:#fff;margin-top:6px}
+.ebtn.alt{background:var(--bg);color:#111;border:1.5px dashed #bbb;width:100%;margin-top:8px}
+.erow{border:1.5px solid var(--line);border-radius:14px;padding:10px;margin:10px 0}
+.erow .g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px}
+.erow .g2{display:grid;grid-template-columns:70px 1fr;gap:6px}
+.erow input{padding:9px 10px!important;font-size:15px!important}
+.erow .tl{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;color:var(--mut)}
+.erow .tl button{border:0;background:var(--bg);border-radius:8px;padding:4px 9px;margin-left:4px;font-size:13px}
+select.fs{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;background:#fff}
 .cc .mc{background:var(--bg);box-shadow:none;margin:8px 0}
 .mh{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;cursor:pointer;align-items:center}
 .mn{font-weight:800;font-size:15px}.md{font-size:12px;color:var(--mut);margin-top:2px}
@@ -487,6 +503,66 @@ function renderMes() {
   bindMes($('#app'), () => D.mesures || { types: [], histo: {} }, () => ({ coach: false, nom: '' }));
 }
 
+function seanceDetail(s) {
+  let h = '';
+  if (s.type) h += '<div class="dd"><b>' + esc(s.type) + '</b>' + (s.desc ? ' · ' + esc(s.desc) : '') + '</div>';
+  (s.rows || []).forEach(r => {
+    const q = [r.series && r.reps ? r.series + ' × ' + r.reps : (r.reps || (r.series ? r.series + ' séries' : '')), r.charge, r.tempo && r.tempo !== '-' ? 'tempo ' + r.tempo : '', r.repos && r.repos !== '-' ? 'repos ' + r.repos : ''].filter(x => x && x !== '-').join(' · ');
+    h += '<div class="dr">' + (r.bloc ? '<small>' + esc(r.bloc) + '</small> ' : '') + '<b>' + esc(r.exo) + '</b>' + (q ? '<br>' + esc(q) : '') + (r.notes ? '<br><i>' + esc(r.notes) + '</i>' : '') + '</div>';
+  });
+  return h || '<div class="dd">Aucun exercice.</div>';
+}
+
+function openEditSeance(c, s) {
+  const isNew = !s;
+  const all = new Set(); D.coaches.forEach(x => x.seances.forEach(y => (y.rows || []).forEach(r => r.exo && all.add(r.exo))));
+  (D.biblio || []).forEach(n => all.add(n));
+  const rows = isNew ? [{}] : (s.rows || []).map(r => ({ bloc: r.bloc, exo: r.exo, series: r.series, reps: r.reps, tempo: r.tempo, charge: r.chargeBrute !== undefined ? r.chargeBrute : r.charge, repos: r.repos, notes: r.notes }));
+  const types = ['Muscu', 'Course', 'Vélo', 'Natation', 'Hybride', 'Autre'];
+  const st = isNew ? { label: String(c.seances.length + 1), titre: '', type: 'Muscu', desc: '' } : { label: s.label, titre: s.titre || '', type: s.type || 'Muscu', desc: s.desc || '' };
+  const F = [['bloc', 'Bloc'], ['series', 'Séries'], ['reps', 'Reps / durée'], ['tempo', 'Tempo'], ['charge', 'Charge (ex. 70%)'], ['repos', 'Repos']];
+  const draw = () => {
+    let h = '<h2>' + (isNew ? 'Nouvelle séance' : 'Modifier la séance') + '</h2><p>' + esc(c.nom) + ' · semaine du ' + esc(fmt(D.semaine)) + '</p>';
+    h += '<datalist id="exl">' + [...all].sort().map(n => '<option value="' + esc(n) + '">').join('') + '</datalist>';
+    h += '<label class="f">Séance (jour ou n°)</label><input type="text" id="es_l" value="' + esc(st.label) + '">';
+    h += '<label class="f">Titre</label><input type="text" id="es_t" value="' + esc(st.titre) + '">';
+    h += '<label class="f">Type</label><select class="fs" id="es_y">' + types.map(t => '<option' + (t === st.type ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
+    h += '<label class="f">Description (facultatif)</label><textarea id="es_d">' + esc(st.desc) + '</textarea>';
+    h += '<label class="f">Exercices</label>';
+    rows.forEach((r, i) => {
+      h += '<div class="erow" data-i="' + i + '"><div class="tl"><span>Exercice ' + (i + 1) + '</span><span><button data-up="' + i + '">↑</button><button data-dn="' + i + '">↓</button><button data-rm="' + i + '">✕</button></span></div>';
+      h += '<div class="g2" style="margin-top:6px"><input type="text" data-f="bloc" placeholder="Bloc" value="' + esc(r.bloc || '') + '"><input type="text" list="exl" data-f="exo" placeholder="Exercice (bibliothèque)" value="' + esc(r.exo || '') + '"></div>';
+      h += '<div class="g">' + F.slice(1).map(f => '<input type="text" data-f="' + f[0] + '" placeholder="' + f[1] + '" value="' + esc(r[f[0]] || '') + '">').join('') + '</div>';
+      h += '<input type="text" data-f="notes" placeholder="Consignes" style="margin-top:6px" value="' + esc(r.notes || '') + '"></div>';
+    });
+    h += '<button class="ebtn alt" id="es_add">＋ Ajouter un exercice</button>';
+    h += '<div class="btns"><button class="btn ghost" id="es_cl">Annuler</button><button class="btn ok" id="es_sv">Enregistrer</button></div>';
+    if (!isNew) h += '<button class="btn ghost" id="es_del" style="margin-top:10px;color:#a12">Supprimer la séance</button>';
+    sheet(h);
+    const grab = () => {
+      st.label = $('#es_l').value.trim(); st.titre = $('#es_t').value; st.type = $('#es_y').value; st.desc = $('#es_d').value;
+      document.querySelectorAll('.erow').forEach(e => { const r = rows[+e.dataset.i]; e.querySelectorAll('[data-f]').forEach(inp => r[inp.dataset.f] = inp.value); });
+    };
+    $('#es_add').onclick = () => { grab(); rows.push({}); draw(); };
+    document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { grab(); rows.splice(+b.dataset.rm, 1); draw(); });
+    document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { grab(); const i = +b.dataset.up; if (i > 0) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); });
+    document.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { grab(); const i = +b.dataset.dn; if (i < rows.length - 1) [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; draw(); });
+    $('#es_cl').onclick = closeSheet;
+    const send = async (keep, btn) => {
+      const body = { action: 'progEdit', coach: COACH, nom: c.nom, semaine: D.semaine, label: isNew ? '' : s.label, nouveauLabel: st.label, titre: st.titre, type: st.type, desc: st.desc, rows: keep ? rows.filter(r => (r.exo || '').trim()) : [] };
+      if (keep && !st.label) { alert('Indique le jour ou le numéro de la séance.'); return; }
+      if (keep && !body.rows.length) { alert('Ajoute au moins un exercice.'); return; }
+      if (keep && (isNew || st.label !== s.label) && c.seances.some(x => x.label === st.label)) { alert('Une séance « ' + st.label + ' » existe déjà cette semaine.'); return; }
+      btn.disabled = true; btn.textContent = '…';
+      try { const r = await call('POST', body); if (r.error) throw new Error(r.error); closeSheet(); await load(); }
+      catch (e) { alert('Échec de l\'enregistrement : ' + e.message); btn.disabled = false; btn.textContent = keep ? 'Enregistrer' : 'Supprimer la séance'; }
+    };
+    $('#es_sv').onclick = () => { grab(); send(true, $('#es_sv')); };
+    if ($('#es_del')) $('#es_del').onclick = () => { if (confirm('Supprimer cette séance pour ' + c.nom + ' ?')) send(false, $('#es_del')); };
+  };
+  draw();
+}
+
 function renderCoach() {
   $('#hello').textContent = 'Écran coach';
   $('#sub').textContent = 'Semaine du ' + fmt(D.semaine);
@@ -494,8 +570,13 @@ function renderCoach() {
   D.coaches.forEach(c => {
     const ok = c.prevues && c.faites === c.prevues;
     h += '<div class="cc"><h3>' + esc(c.nom) + '<span class="pill ' + (ok ? 'g' : (c.prevues ? 'o' : '')) + '">' + c.faites + '/' + c.prevues + ' séances</span></h3>';
-    c.seances.forEach(s => { h += '<div class="li"><span>' + esc(s.label) + (s.titre ? ' · ' + esc(s.titre) : '') + '</span><span>' + (s.fait ? '✓ ' + esc(fmt(s.jour)) : '—') + '</span></div>'; });
+    c.seances.forEach((s, k) => {
+      const key = 'sea:' + c.nom + ':' + s.label, o = OPEN[key];
+      h += '<div class="li sli" data-sk="' + esc(key) + '"><span>' + esc(s.label) + (s.titre ? ' · ' + esc(s.titre) : '') + '<span class="sv">' + (o ? '▲' : '▼ détail') + '</span></span><span>' + (s.fait ? '✓ ' + esc(fmt(s.jour)) : '—') + '</span></div>';
+      h += '<div class="sdet" data-for="' + esc(key) + '" style="display:' + (o ? 'block' : 'none') + '">' + seanceDetail(s) + '<button class="ebtn" data-edit="' + esc(c.nom) + '" data-k="' + k + '">✏️ Modifier la séance</button></div>';
+    });
     if (!c.seances.length) h += '<div class="li"><span>Aucune séance programmée</span></div>';
+    h += '<button class="ebtn alt" data-edit="' + esc(c.nom) + '" data-k="-1">＋ Ajouter une séance</button>';
     c.rpe.forEach(r => { h += '<div class="li"><span>RPE · ' + esc(r.seance) + '</span><span>' + esc(r.rpe) + ' × ' + esc(r.duree) + ' min = ' + esc(r.charge) + '</span></div>'; });
     if (c.suivi) {
       h += '<div class="li"><span>Wellness du jour</span><span>' + (c.wellnessAujourdhui ? '✓' : '—') + '</span></div>';
@@ -519,6 +600,15 @@ function renderCoach() {
     const box = [...document.querySelectorAll('.mesbox')].find(x => x.dataset.for === b.dataset.mesb);
     const open = box.style.display === 'none';
     box.style.display = open ? 'block' : 'none'; b.textContent = open ? '▲ Masquer les mesures' : '📏 Mesures'; OPEN['mes:' + b.dataset.mesb] = open;
+  });
+  document.querySelectorAll('.sli').forEach(e => e.onclick = () => {
+    const box = [...document.querySelectorAll('.sdet')].find(x => x.dataset.for === e.dataset.sk);
+    const open = box.style.display === 'none';
+    box.style.display = open ? 'block' : 'none'; OPEN[e.dataset.sk] = open; e.querySelector('.sv').textContent = open ? '▲' : '▼ détail';
+  });
+  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+    const c = D.coaches.find(x => x.nom === b.dataset.edit), k = +b.dataset.k;
+    openEditSeance(c, k >= 0 ? c.seances[k] : null);
   });
   const cm = nom => { const c = D.coaches.find(x => x.nom === nom); const m = c.mesures || { types: [], histo: {} }; if (!m.types.length) m.types = D.typesMesures || []; return m; };
   document.querySelectorAll('.mesbox').forEach(box => bindMes(box, cm, nom => ({ coach: true, nom: nom })));
