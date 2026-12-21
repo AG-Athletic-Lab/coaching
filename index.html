@@ -795,7 +795,7 @@ function monitorHtml() {
 
 
 function renderCoach() {
-  $('#hello').textContent = 'Écran coach';
+  $('#hello').textContent = 'Espace coach';
   const ctabs = '<div class="tabs"><button data-ct="coaches" class="' + (CVIEW === 'coaches' ? 'on' : '') + '">Coachés</button><button data-ct="mon" class="' + (CVIEW === 'mon' ? 'on' : '') + '">📈 Monitoring</button><button data-ct="fin" class="' + (CVIEW === 'fin' ? 'on' : '') + '">💶 Finances</button></div>';
   const bindFilt = () => { if ($('#filt')) $('#filt').onchange = e => { setFilt(e.target.value); renderCoach(); }; };
   const cm = nom => { const c = D.coaches.find(x => x.nom === nom); const m = c.mesures || { types: [], histo: {} }; if (!m.types.length) m.types = D.typesMesures || []; return m; };
