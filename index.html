@@ -170,6 +170,8 @@ textarea{min-height:84px;resize:vertical}
 .tabs{display:flex;gap:6px;background:var(--card);border-radius:16px;padding:5px;margin-bottom:10px;box-shadow:0 4px 18px rgba(0,0,0,.10)}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs button{flex:1 0 auto;white-space:nowrap;border:0;background:transparent;border-radius:12px;padding:10px 8px;font-size:14px;font-weight:800;color:var(--mut)}
 .tabs button.on{background:#111;color:#fff}
+.cmprow{display:grid;grid-template-columns:92px 1fr auto;gap:8px;align-items:center;font-size:13px;padding:7px 0;border-top:1px solid var(--line)}.cmprow small{display:block;color:var(--mut);font-size:11px}.cmpg{color:#0c6b48;font-weight:800;font-size:12px}.cmpr{color:#b8470f;font-weight:800;font-size:12px}.cmpz{color:var(--mut);font-size:12px}
+.cmpev{display:grid;grid-template-columns:60px 1fr 120px;gap:8px;align-items:center;font-size:12px;margin:4px 0}.cmpev i{display:block;height:10px;border-radius:5px;background:#bbb}.cmpev.now i{background:#111}.cmpev.now b{color:#111}.cmpev b{text-align:right;font-weight:700;color:#555}
 .ccyc{cursor:pointer;margin:8px 0}.ccyc small{opacity:.7;font-weight:400}
 .zl{cursor:pointer;align-items:center}.zl .sv{color:var(--mut);font-size:13px}.zr{margin-bottom:6px;align-items:center}.zr input[type=number]{flex:0 0 90px}.zr .xdel{flex:0 0 28px}
 select{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
@@ -1126,6 +1128,55 @@ async function importFile(f) {
     catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = 'Enregistrer'; }
   };
 }
+// ===== Comparateur : allure (ou vitesse) à fréquence cardiaque égale, d'une séance à l'autre =====
+const ACT_CACHE = {};
+const sportFam = sp => /course|trail|marche|rando/i.test(sp) ? 'run' : /v[ée]lo/i.test(sp) ? 'bike' : String(sp || '');
+function hrProfile(S, run) {
+  const n = S.t.length, v = run && S.a ? (vapSeries(S) || S.v) : S.v, B = {};
+  for (let i = 0; i < n - 1; i++) {
+    const dt = S.t[i + 1] - S.t[i], hr = S.hr && S.hr[i], sp = v[i];
+    if (!hr || sp == null || dt <= 0 || dt > 30 || sp < (run ? 4 : 8)) continue;
+    const k = Math.floor(hr / 10) * 10, b = B[k] = B[k] || { t: 0, v: 0, p: 0, pt: 0 };
+    b.t += dt; b.v += sp * dt; if (S.p && S.p[i] != null) { b.p += S.p[i] * dt; b.pt += dt; }
+  }
+  Object.keys(B).forEach(k => { const b = B[k]; b.v /= b.t; b.p = b.pt ? b.p / b.pt : null; });
+  return B;
+}
+async function compareAct(a, S, ctx, run) {
+  const list = (ctx.coach ? (D.coaches.find(x => x.nom === ctx.nom) || {}).activites : D.activites) || [];
+  const prev = list.filter(x => x.ligne !== a.ligne && sportFam(x.sport) === sportFam(a.sport) && x.date <= a.date).sort((x, y) => x.date < y.date ? 1 : -1).slice(0, 6);
+  const head = '<div class="cc"><h3>📈 Comparaison avec les séances précédentes</h3>';
+  if (!prev.length) return head + '<div class="lg">Pas encore d\'autre séance de ce type à comparer. Importe d\'autres fichiers pour suivre l\'évolution de l\'allure à fréquence cardiaque égale.</div></div>';
+  const P = [];
+  for (const x of prev) {
+    try {
+      let d = ACT_CACHE[x.ligne + ':' + (ctx.nom || '')];
+      if (!d) { const r = await call('POST', ctx.coach ? { action: 'actGetCoach', coach: COACH, nom: ctx.nom, ligne: x.ligne } : { action: 'actGet', j: J, ligne: x.ligne }); if (r.error) continue; d = ACT_CACHE[x.ligne + ':' + (ctx.nom || '')] = JSON.parse(r.data); }
+      if (d.hr) P.push({ a: x, B: hrProfile(d, run) });
+    } catch (e) {}
+  }
+  if (!P.length) return head + '<div class="lg">Les séances précédentes n\'ont pas de fréquence cardiaque à comparer.</div></div>';
+  const cur = hrProfile(S, run), MIN = 120;
+  const fmtV = v => run ? paceTxt(v) + '/km' : (Math.round(v * 10) / 10 + '').replace('.', ',') + ' km/h';
+  const diff = (now, before) => { if (run) { const d = Math.round(3600 / before - 3600 / now); return d === 0 ? '<span class="cmpz">=</span>' : d > 0 ? '<span class="cmpg">▲ ' + d + ' s/km plus vite</span>' : '<span class="cmpr">▼ ' + (-d) + ' s/km plus lent</span>'; } const d = Math.round((now - before) * 10) / 10; return d === 0 ? '<span class="cmpz">=</span>' : d > 0 ? '<span class="cmpg">▲ +' + String(d).replace('.', ',') + ' km/h</span>' : '<span class="cmpr">▼ ' + String(d).replace('.', ',') + ' km/h</span>'; };
+  let h = head + '<div class="lg">' + (run ? (S.a ? 'Allure ajustée à la pente (VAP)' : 'Allure') : 'Vitesse') + ' moyenne par tranche de FC, sur ' + P.length + ' séance' + (P.length > 1 ? 's' : '') + ' précédente' + (P.length > 1 ? 's' : '') + '. À FC égale, plus rapide = meilleure forme.</div>';
+  const rows = Object.keys(cur).filter(k => cur[k].t >= MIN).sort((x, y) => x - y).map(k => {
+    let t = 0, v = 0; P.forEach(p => { const b = p.B[k]; if (b && b.t >= 60) { t += b.t; v += b.v * b.t; } });
+    if (t < MIN) return '';
+    return '<div class="cmprow"><b>' + k + '–' + (+k + 9) + ' bpm</b><span>' + fmtV(cur[k].v) + '<small>avant ' + fmtV(v / t) + '</small></span>' + diff(cur[k].v, v / t) + '</div>';
+  }).filter(Boolean);
+  h += rows.length ? rows.join('') : '<div class="lg">Pas assez de temps commun dans les mêmes tranches de FC.</div>';
+  // Évolution à la FC habituelle : la tranche où il passe le plus de temps
+  const tot = {}; [cur].concat(P.map(p => p.B)).forEach(B => Object.keys(B).forEach(k => { tot[k] = (tot[k] || 0) + B[k].t; }));
+  const ref = Object.keys(tot).sort((x, y) => tot[y] - tot[x])[0];
+  const pts = [{ date: a.date, b: cur[ref], now: true }].concat(P.map(p => ({ date: p.a.date, b: p.B[ref] }))).filter(x => x.b && x.b.t >= 90).sort((x, y) => x.date < y.date ? -1 : 1);
+  if (ref && pts.length >= 2) {
+    const vs = pts.map(x => x.b.v), lo = Math.min(...vs), hi = Math.max(...vs);
+    h += '<h4 style="margin:14px 0 4px;font-size:13px">Évolution à sa FC habituelle (' + ref + '–' + (+ref + 9) + ' bpm)</h4>';
+    h += pts.map(x => '<div class="cmpev' + (x.now ? ' now' : '') + '"><span>' + esc(fmt(x.date)) + '</span><i style="width:' + (hi > lo ? 25 + 75 * (x.b.v - lo) / (hi - lo) : 100) + '%"></i><b>' + fmtV(x.b.v) + (x.b.p ? ' · ' + Math.round(x.b.p) + ' W' : '') + '</b></div>').join('');
+  }
+  return h + '</div>';
+}
 async function openActivite(a, ctx, preData) {
   if (!a) return;
   $('#app').innerHTML = '<div class="empty">Chargement de l\'activité…</div>'; window.scrollTo(0, 0);
@@ -1183,8 +1234,10 @@ async function openActivite(a, ctx, preData) {
   if (run) h += zoneBlock('Allure', vS, 'Temps par zone d\'allure (VMA)');
   if (S.p) h += zoneBlock('Puissance', S.p, 'Temps par zone de puissance');
   if (run && R.courses.length) h += '<div class="cc"><h3>Repères de course</h3>' + R.courses.map(c => '<div class="li"><span>' + esc(c.nom) + '</span><span>' + paceTxt(c.kmh) + '/km · ' + (Math.round(c.kmh * 10) / 10 + '').replace('.', ',') + ' km/h</span></div>').join('') + (R.vma ? '<div class="li"><span>VMA</span><span>' + paceTxt(R.vma) + '/km · ' + String(R.vma).replace('.', ',') + ' km/h</span></div>' : '') + '</div>';
+  if (S.hr) h += '<div id="acmp"><div class="cc"><h3>📈 Comparaison avec les séances précédentes</h3><div class="lg">Chargement…</div></div></div>';
   h += '<button class="btn ghost" id="adel" style="margin-top:6px;color:#a12;width:100%">Supprimer cette activité</button>';
   $('#app').innerHTML = h;
+  if (S.hr) compareAct(a, S, ctx, run).then(x => { if ($('#acmp')) $('#acmp').innerHTML = x; }).catch(() => { if ($('#acmp')) $('#acmp').innerHTML = ''; });
   $('#ab').onclick = ctx.back;
   const info = $('#ainfo'), curs = [...document.querySelectorAll('.asvg .cur')];
   const show = i => {
