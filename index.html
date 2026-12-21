@@ -324,7 +324,7 @@ function demoHtml(r) {
   const f = (D.fiches || {})[String(r.exo || '').trim().toLowerCase()];
   if (!f) return '';
   const img = /^https?:\/\//i.test(f.image) ? f.image : '', vid = /^https?:\/\//i.test(f.video) ? f.video : '';
-  return (img ? '<img class="thumb" src="' + esc(img) + '" alt="' + esc(r.exo) + '" loading="lazy" data-zoom="' + esc(img) + '" onerror="this.remove()">' : '') + (f.consignes ? '<div class="cons">📌 ' + esc(f.consignes) + '</div>' : '') + (vid ? '<a class="demo" href="' + esc(vid) + '" target="_blank" rel="noopener">▶ Voir la vidéo</a>' : '');
+  return (img ? '<img class="thumb" src="' + esc(img) + '" alt="' + esc(r.exo) + '" loading="lazy" data-zoom="' + esc(img) + '" onerror="this.remove()">' : '') + (f.consignes ? '<div class="cons">📌 ' + esc(f.consignes) + '</div>' : '') + '<a class="demo" href="' + esc(vid || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(r.exo + ' exercice technique')) + '" target="_blank" rel="noopener">▶ ' + (vid ? 'Voir la vidéo' : 'Voir la démo') + '</a>';
 }
 function card(s, i, echo) {
   const done = s.retour && s.retour.fait, c = col(s.type);
