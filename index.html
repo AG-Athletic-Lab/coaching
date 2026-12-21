@@ -90,6 +90,8 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .bl{width:30px;height:30px;border-radius:10px;background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c);font-weight:800;font-size:13px;display:grid;place-items:center;flex:none}
 .ex .n{font-weight:700;font-size:15px}
 .rm1{font-size:12px;font-weight:700;color:#0c6b48;margin-top:2px}
+.ex .cons{font-size:12.5px;color:#333;background:#f6f6f2;border-radius:8px;padding:6px 8px;margin-top:5px;white-space:pre-wrap}
+.ex .demo{display:inline-block;margin-top:5px;font-size:12px;font-weight:800;color:#c4302b;text-decoration:none;border:1.5px solid #f0c9c7;border-radius:20px;padding:3px 10px}
 .ex .grp{display:inline-block;font-size:11px;font-weight:700;color:var(--mut);background:var(--bg);border-radius:20px;padding:2px 8px;margin-top:3px}
 .ex .q{font-size:14px;margin-top:2px;font-weight:700;color:var(--c)}
 .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -315,6 +317,12 @@ function openNote(W) {
   };
 }
 
+function demoHtml(r) {
+  const f = (D.fiches || {})[String(r.exo || '').trim().toLowerCase()];
+  if (!f && !r.groupe) return '';
+  const url = f && /^https?:\/\//i.test(f.video) ? f.video : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(r.exo + ' exercice technique');
+  return (f && f.consignes ? '<div class="cons">📌 ' + esc(f.consignes) + '</div>' : '') + '<a class="demo" href="' + esc(url) + '" target="_blank" rel="noopener">▶ ' + (f && f.video ? 'Voir la vidéo' : 'Voir la démo') + '</a>';
+}
 function card(s, i, echo) {
   const done = s.retour && s.retour.fait, c = col(s.type);
   let h = '<div class="card ' + (done ? 'done' : '') + (!done && s.openByDefault ? ' open' : '') + '" style="--c:' + c + '"><div class="head"><div class="t"><div><span class="tag">' + esc(s.type) + '</span><span class="lab">' + esc(s.label) + '</span></div>' + (s.titre ? '<div class="ttl">' + esc(s.titre) + '</div>' : '') + '</div><div class="chk">' + (done ? '✓' : '') + '</div><div class="chev">›</div></div><div class="body">';
@@ -333,12 +341,12 @@ function card(s, i, echo) {
       let sets = '';
       for (let k = 1; k <= nS; k++) sets += '<div class="set"><span class="sn">Série ' + k + '</span><span class="sr">' + esc(reps) + '</span>' + (charge ? '<span class="sc">' + esc(charge) + '</span>' : '') + '</div>';
       const meta = [['Tempo', r.tempo], ['Repos', r.repos]].filter(m => m[1] && m[1] !== '-').map(m => '<span><em>' + m[0] + '</em>' + esc(m[1]) + '</span>').join('');
-      h += '<div class="ex"><div class="bl">' + esc(r.bloc || '•') + '</div><div style="flex:1;min-width:0"><div class="n">' + esc(r.exo) + '</div>' + (r.groupe ? '<div class="grp">🎯 ' + esc(r.groupe) + '</div>' : '') + '<div class="sets">' + sets + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + (r.notes ? '<div class="note">' + esc(r.notes) + '</div>' : '') + '</div></div>';
+      h += '<div class="ex"><div class="bl">' + esc(r.bloc || '•') + '</div><div style="flex:1;min-width:0"><div class="n">' + esc(r.exo) + '</div>' + (r.groupe ? '<div class="grp">🎯 ' + esc(r.groupe) + '</div>' : '') + demoHtml(r) + '<div class="sets">' + sets + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + (r.notes ? '<div class="note">' + esc(r.notes) + '</div>' : '') + '</div></div>';
       return;
     }
     const q = [r.series && r.reps ? r.series + ' × ' + r.reps : (r.reps || (r.series ? r.series + ' séries' : ''))].filter(Boolean).join('');
     const meta = [['Tempo', r.tempo], ['Charge', r.charge], ['Repos', r.repos]].filter(m => m[1] && m[1] !== '-').map(m => '<span><em>' + m[0] + '</em>' + esc(m[1]) + '</span>').join('');
-    h += '<div class="ex"><div class="bl">' + esc(r.bloc || '•') + '</div><div style="flex:1;min-width:0"><div class="n">' + esc(r.exo) + '</div>' + (r.groupe ? '<div class="grp">🎯 ' + esc(r.groupe) + '</div>' : '') + (q ? '<div class="q">' + esc(q) + '</div>' : '') + (meta ? '<div class="meta">' + meta + '</div>' : '') + (r.notes ? '<div class="note">' + esc(r.notes) + '</div>' : '') + '</div></div>';
+    h += '<div class="ex"><div class="bl">' + esc(r.bloc || '•') + '</div><div style="flex:1;min-width:0"><div class="n">' + esc(r.exo) + '</div>' + (r.groupe ? '<div class="grp">🎯 ' + esc(r.groupe) + '</div>' : '') + demoHtml(r) + (q ? '<div class="q">' + esc(q) + '</div>' : '') + (meta ? '<div class="meta">' + meta + '</div>' : '') + (r.notes ? '<div class="note">' + esc(r.notes) + '</div>' : '') + '</div></div>';
   });
   h += '<div class="actions">';
   if (done) {
@@ -846,7 +854,7 @@ function renderCoach() {
     h += '</div>';
   });
   const IN = D.inactifs || [];
-  if (IN.length && !FILT) h += '<div class="cc"><h3>Coachés inactifs<span class="pill">' + IN.length + '</span></h3>' + IN.map(x => '<div class="li"><span>' + esc(x.nom) + '</span><button class="paybtn" data-actif="1" data-nom="' + esc(x.nom) + '">▶ Réactiver</button></div>').join('') + '<div class="lg">Un coaché inactif n\'apparaît plus dans tes listes et son lien affiche « suivi en pause ». Son historique est conservé.</div></div>';
+  if (IN.length && !FILT) h += '<div class="cc"><h3>Coachés inactifs<span class="pill">' + IN.length + '</span></h3>' + IN.map(x => '<div class="li"><span>' + esc(x.nom) + '</span><button class="paybtn" data-actif="1" data-nom="' + esc(x.nom) + '">▶ Réactiver</button></div>').join('') + '<div class="lg">Un coaché inactif n\'apparaît plus dans tes listes et son lien personnel ne fonctionne plus. Son historique est conservé.</div></div>';
   $('#app').innerHTML = h;
   const go = d => { params.set('semaine', addDays(D.semaine, d)); history.replaceState(null, '', '?' + params.toString()); D = null; load(); };
   $('#pv').onclick = () => go(-7); $('#nx').onclick = () => go(7);
@@ -875,7 +883,7 @@ function renderCoach() {
   bindFilt();
   document.querySelectorAll('[data-actif]').forEach(b => b.onclick = async () => {
     const on = b.dataset.actif === '1', nom = b.dataset.nom;
-    if (!confirm(on ? 'Réactiver ' + nom + ' ? Son lien fonctionnera de nouveau.' : 'Désactiver ' + nom + ' ? Il n\'apparaîtra plus dans tes listes et son lien affichera « suivi en pause ». Rien n\'est supprimé, tu pourras le réactiver.')) return;
+    if (!confirm(on ? 'Réactiver ' + nom + ' ? Son lien fonctionnera de nouveau.' : 'Désactiver ' + nom + ' ? Il n\'apparaîtra plus dans tes listes et son lien ne fonctionnera plus. Rien n\'est supprimé, tu pourras le réactiver.')) return;
     b.disabled = true; b.textContent = '…';
     try { const r = await call('POST', { action: 'actifSet', coach: COACH, nom, actif: on }); if (r.error) throw new Error(r.error); if (!on && FILT === nom) setFilt(''); await load(); }
     catch (e) { alert('Échec : ' + e.message); b.disabled = false; }
