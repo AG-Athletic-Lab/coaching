@@ -160,8 +160,9 @@ textarea{min-height:84px;resize:vertical}
 .lgd s{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;text-decoration:none}
 
 .tabs{display:flex;gap:6px;background:var(--card);border-radius:16px;padding:5px;margin-bottom:10px;box-shadow:0 4px 18px rgba(0,0,0,.10)}
-.tabs button{flex:1;border:0;background:transparent;border-radius:12px;padding:10px;font-size:14px;font-weight:800;color:var(--mut)}
+.tabs{overflow-x:auto;scrollbar-width:none}.tabs button{flex:1 0 auto;white-space:nowrap;border:0;background:transparent;border-radius:12px;padding:10px 8px;font-size:14px;font-weight:800;color:var(--mut)}
 .tabs button.on{background:#111;color:#fff}
+.zl{cursor:pointer;align-items:center}.zl .sv{color:var(--mut);font-size:13px}.zr{margin-bottom:6px;align-items:center}.zr input[type=number]{flex:0 0 90px}
 select{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
 input[type=text],input[type=search]{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
 .mc{background:var(--card);border-radius:16px;margin:10px 0;box-shadow:0 2px 12px rgba(0,0,0,.07);overflow:hidden}
@@ -1111,12 +1112,160 @@ async function openActivite(a, ctx, preData) {
   };
 }
 
+// ===== Réglages (tout ce qui se règle dans le Sheet, depuis l'Espace coach) =====
+let TBL = null, TQ = '';
+const ZTYPES = { FC: ['%FCmax', '%FCR'], Allure: ['%VMA'], Puissance: ['%FTP'] };
+const TABLES = [
+  { t: 'Bibliothèque', ic: '🏋️', d: 'Exercices, catégorie, miniature, vidéo et consignes' },
+  { t: 'Types mesures', ic: '📏', d: 'Mesures proposées (unité, qui peut saisir, sens favorable)' },
+  { t: 'Échauffement', ic: '🔥', d: 'Échauffement général ou propre à un coaché' },
+  { t: 'Cycles', ic: '🗓️', d: 'Bandeau de cycle affiché sous la semaine' }
+];
+function reglagesHtml() {
+  if (TBL) return tableHtml();
+  let h = '<div class="cc"><h3>👤 Coachés</h3><div class="li"><span>Ajoute un sportif : son lien personnel est créé tout de suite.</span></div><button class="ebtn" id="cadd">＋ Nouveau coaché</button></div>';
+  h += '<div class="cc"><h3>❤️ Zones d\'entraînement</h3>';
+  (D.zones || []).forEach((z, k) => {
+    h += '<div class="li zl" data-zk="' + k + '"><span><b>' + esc(z.type) + '</b> · ' + esc(z.methode) + ' · ' + (z.nom ? esc(z.nom) : 'tous les coachés') + '<br><small>' + z.noms.map((n, i) => esc(n) + ' ≥ ' + (z.bornes[i] != null ? z.bornes[i] : '?') + ' %').join(' · ') + '</small></span><span class="sv">✏️</span></div>';
+  });
+  if (!(D.zones || []).length) h += '<div class="li"><span>Aucune zone réglée.</span></div>';
+  h += '<button class="ebtn alt" id="zadd">＋ Zones pour un type ou un coaché</button></div>';
+  h += '<div class="cc"><h3>📚 Listes et paramètres</h3>' + TABLES.map(x => '<div class="li zl" data-tbl="' + esc(x.t) + '"><span><b>' + x.ic + ' ' + esc(x.t) + '</b><br><small>' + esc(x.d) + '</small></span><span class="sv">›</span></div>').join('') + '</div>';
+  return h;
+}
+function bindReglages() {
+  if (TBL) return bindTable();
+  $('#cadd').onclick = openCoachAdd;
+  $('#zadd').onclick = () => openZone(-1);
+  document.querySelectorAll('[data-zk]').forEach(e => e.onclick = () => openZone(+e.dataset.zk));
+  document.querySelectorAll('[data-tbl]').forEach(e => e.onclick = () => loadTable(e.dataset.tbl));
+}
+function openCoachAdd() {
+  let h = '<h2>Nouveau coaché</h2><p>Il apparaîtra dans tes listes et dans l\'onglet Appli du Sheet.</p>';
+  h += '<label class="f">Nom affiché</label><input type="text" id="ca_n" maxlength="60" placeholder="ex. Enzo NAPOLI">';
+  h += '<label class="f">Prénom</label><input type="text" id="ca_p" maxlength="40" placeholder="ex. Enzo">';
+  h += '<label class="f"><input type="checkbox" id="ca_s"> Suivi RPE + wellness actif</label>';
+  h += '<div class="btns"><button class="btn ghost" id="ca_x">Annuler</button><button class="btn ok" id="ca_ok">Créer</button></div>';
+  sheet(h); $('#ca_x').onclick = closeSheet;
+  $('#ca_ok').onclick = async () => {
+    const nom = $('#ca_n').value.trim(); if (!nom) return alert('Indique le nom.');
+    const b = $('#ca_ok'); b.disabled = true; b.textContent = '…';
+    try {
+      const r = await call('POST', { action: 'coachAdd', coach: COACH, nom, prenom: $('#ca_p').value.trim(), suivi: $('#ca_s').checked });
+      if (r.error) throw new Error(r.error === 'existe' ? 'ce nom existe déjà' : r.error);
+      sheet('<h2>Coaché créé</h2><div class="okmsg">✓ ' + esc(r.nom) + ' est ajouté.</div><label class="f">Son lien personnel</label><input type="text" id="ca_l" readonly value="' + esc(r.lien) + '"><div class="btns"><button class="btn ghost" id="ca_c">Copier le lien</button><button class="btn ok" id="ca_f">Fermer</button></div>');
+      $('#ca_c').onclick = () => { $('#ca_l').select(); try { navigator.clipboard.writeText(r.lien); } catch (e) { document.execCommand('copy'); } $('#ca_c').textContent = '✓ Copié'; };
+      $('#ca_f').onclick = () => { closeSheet(); load(); };
+    } catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = 'Créer'; }
+  };
+}
+function openZone(k) {
+  const Z = D.zones || [], z = k >= 0 ? JSON.parse(JSON.stringify(Z[k])) : { nom: '', type: 'FC', methode: '%FCmax', bornes: [0, 60, 70, 80, 90], noms: ['Z1', 'Z2', 'Z3', 'Z4', 'Z5'] };
+  const rows = z.noms.map((n, i) => ({ n, b: z.bornes[i] != null ? z.bornes[i] : '' }));
+  const draw = () => {
+    let h = '<h2>' + (k >= 0 ? 'Modifier les zones' : 'Nouvelles zones') + '</h2><p>Les zones d\'un coaché remplacent les zones « tous les coachés » du même type. Les repères (FC max, FC repos, VMA, FTP) viennent de ses mesures.</p>';
+    h += '<label class="f">Pour</label><select class="fs" id="zn"><option value="">Tous les coachés</option>' + D.coaches.concat(D.inactifs || []).map(c => '<option' + (c.nom === z.nom ? ' selected' : '') + '>' + esc(c.nom) + '</option>').join('') + '</select>';
+    h += '<div class="row2"><div><label class="f">Type</label><select class="fs" id="zt">' + Object.keys(ZTYPES).map(t => '<option' + (t === z.type ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div><div><label class="f">Méthode</label><select class="fs" id="zm">' + ZTYPES[z.type].map(m => '<option' + (m === z.methode ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></div></div>';
+    h += '<label class="f">Zones (nom et borne basse en %)</label>';
+    rows.forEach((r, i) => { h += '<div class="row2 zr"><input type="text" data-zn="' + i + '" value="' + esc(r.n) + '" maxlength="40"><input type="number" data-zb="' + i + '" value="' + esc(r.b) + '" inputmode="decimal" style="max-width:90px"><button class="xdel" data-zx="' + i + '">✕</button></div>'; });
+    h += '<button class="ebtn alt" id="zplus">＋ Ajouter une zone</button>';
+    h += '<div class="btns">' + (k >= 0 ? '<button class="btn ghost" id="zdel">Supprimer</button>' : '') + '<button class="btn ghost" id="zx">Annuler</button><button class="btn ok" id="zok">Enregistrer</button></div>';
+    sheet(h);
+    const sync = () => { z.nom = $('#zn').value; z.type = $('#zt').value; z.methode = $('#zm').value; rows.forEach((r, i) => { r.n = document.querySelector('[data-zn="' + i + '"]').value; r.b = document.querySelector('[data-zb="' + i + '"]').value; }); };
+    $('#zt').onchange = () => { sync(); if (!ZTYPES[z.type].includes(z.methode)) z.methode = ZTYPES[z.type][0]; draw(); };
+    $('#zplus').onclick = () => { sync(); rows.push({ n: 'Z' + (rows.length + 1), b: '' }); draw(); };
+    document.querySelectorAll('[data-zx]').forEach(b => b.onclick = () => { sync(); rows.splice(+b.dataset.zx, 1); draw(); });
+    $('#zx').onclick = closeSheet;
+    const save = async (list, btn) => {
+      btn.disabled = true;
+      try { const r = await call('POST', { action: 'zonesSave', coach: COACH, zones: list }); if (r.error) throw new Error(r.error); D.zones = r.zones || []; closeSheet(); renderCoach(); }
+      catch (e) { alert('Échec : ' + e.message); btn.disabled = false; }
+    };
+    if ($('#zdel')) $('#zdel').onclick = () => { if (confirm('Supprimer ces zones ?')) save(Z.filter((x, i) => i !== k), $('#zdel')); };
+    $('#zok').onclick = () => {
+      sync();
+      const R = rows.filter(r => r.n.trim() || r.b !== '');
+      if (!R.length) return alert('Ajoute au moins une zone.');
+      if (R.some(r => r.b === '' || isNaN(+r.b))) return alert('Indique une borne en % pour chaque zone.');
+      R.sort((a, b) => a.b - b.b);
+      const nz = { nom: z.nom, type: z.type, methode: z.methode, bornes: R.map(r => +r.b), noms: R.map((r, i) => r.n.trim() || 'Z' + (i + 1)) };
+      const dup = Z.findIndex((x, i) => i !== k && x.type === nz.type && (x.nom || '') === nz.nom);
+      if (dup >= 0 && !confirm('Des zones ' + nz.type + ' existent déjà pour ' + (nz.nom || 'tous les coachés') + '. Les remplacer ?')) return;
+      const list = Z.filter((x, i) => i !== k && i !== dup); list.push(nz);
+      save(list, $('#zok'));
+    };
+  };
+  draw();
+}
+async function loadTable(t) {
+  TBL = { t, loading: true }; TQ = ''; renderCoach();
+  try { const r = await call('POST', { action: 'tableGet', coach: COACH, tab: t }); if (r.error) throw new Error(r.error); TBL = r; TBL.t = t; }
+  catch (e) { alert('Échec : ' + e.message); TBL = null; }
+  renderCoach();
+}
+function tableHtml() {
+  let h = '<button class="ebtn alt" id="tback" style="margin-top:0">‹ Retour aux réglages</button>';
+  if (TBL.loading) return h + '<div class="cc"><h3>' + esc(TBL.t) + '</h3><div class="li"><span>Chargement…</span></div></div>';
+  const q = TQ.toLowerCase(), R = TBL.rows.filter(r => !q || r.v.join(' ').toLowerCase().includes(q));
+  h += '<div class="cc"><h3>' + esc(TBL.t) + '<span class="pill">' + TBL.rows.length + '</span></h3>';
+  if (TBL.rows.length > 8) h += '<input type="search" id="tq" placeholder="Rechercher…" value="' + esc(TQ) + '">';
+  h += '<button class="ebtn" id="tnew">＋ Ajouter</button>';
+  R.slice(0, 300).forEach(r => {
+    const img = TBL.t === 'Bibliothèque' && /^https?:/.test(r.v[2]) ? '<img src="' + esc(r.v[2]) + '" alt="" style="width:38px;height:38px;object-fit:cover;border-radius:8px;flex:none">' : '';
+    const sub = r.v.slice(1).filter((c, i) => c && !(TBL.t === 'Bibliothèque' && i === 1)).map(c => c.length > 40 ? c.slice(0, 40) + '…' : c);
+    h += '<div class="li zl" data-tr="' + r.ligne + '">' + img + '<span style="flex:1"><b>' + esc(r.v[0] || (TBL.t === 'Échauffement' || TBL.t === 'Zones' ? 'Tous' : '—')) + '</b><br><small>' + sub.map(esc).join(' · ') + '</small></span><span class="sv">✏️</span></div>';
+  });
+  if (!R.length) h += '<div class="li"><span>Aucune ligne.</span></div>';
+  return h + '</div>';
+}
+function bindTable() {
+  $('#tback').onclick = () => { TBL = null; renderCoach(); };
+  if (TBL.loading) return;
+  if ($('#tq')) { $('#tq').oninput = e => { TQ = e.target.value; const p = e.target.selectionStart; renderCoach(); const n = $('#tq'); n.focus(); n.setSelectionRange(p, p); }; }
+  $('#tnew').onclick = () => openRow(null);
+  document.querySelectorAll('[data-tr]').forEach(e => e.onclick = () => openRow(TBL.rows.find(r => r.ligne === +e.dataset.tr)));
+}
+const frIso = s => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s || ''); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : (s || ''); };
+function fieldHtml(t, i, head, v) {
+  const id = 'tf' + i, noms = D.coaches.concat(D.inactifs || []).map(c => c.nom);
+  const sel = (opts, blank) => '<select class="fs" id="' + id + '">' + (blank != null ? '<option value="">' + blank + '</option>' : '') + opts.filter((o, k, a) => o && a.indexOf(o) === k).map(o => '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select>';
+  let f;
+  if ((t === 'Échauffement' || t === 'Cycles') && i === 0) f = sel(noms.concat(v ? [v] : []), t === 'Échauffement' ? 'Tous les coachés' : null);
+  else if (t === 'Cycles' && i === 1) f = '<input type="date" id="' + id + '" value="' + esc(frIso(v)) + '">';
+  else if (t === 'Types mesures' && i === 3) f = sel(['Oui', 'Non'].concat(v ? [v] : []));
+  else if (t === 'Types mesures' && i === 4) f = sel(['hausse', 'baisse', 'neutre'].concat(v ? [v] : []));
+  else if (t === 'Types mesures' && i === 5) f = sel([v].concat(TBL.lib || []), 'Aucun');
+  else if (/Consignes|Descriptif/.test(head)) f = '<textarea id="' + id + '" maxlength="3000">' + esc(v) + '</textarea>';
+  else f = '<input type="text" id="' + id + '" value="' + esc(v) + '" maxlength="500">';
+  return '<label class="f">' + esc(head) + '</label>' + f;
+}
+async function openRow(r) {
+  const t = TBL.t;
+  if (t === 'Types mesures' && !TBL.lib) { try { const b = await call('POST', { action: 'tableGet', coach: COACH, tab: 'Bibliothèque' }); TBL.lib = (b.rows || []).map(x => x.v[0]).filter(Boolean).sort(); } catch (e) { TBL.lib = []; } }
+  let h = '<h2>' + esc(t) + '</h2>';
+  TBL.head.forEach((hd, i) => { h += fieldHtml(t, i, hd, r ? r.v[i] : ''); });
+  if (t === 'Bibliothèque') h += '<p style="font-size:12px;color:var(--mut)">Le lien de l\'image doit être public (clic droit sur l\'image → copier l\'adresse de l\'image).</p>';
+  h += '<div class="btns">' + (r ? '<button class="btn ghost" id="tr_d">Supprimer</button>' : '') + '<button class="btn ghost" id="tr_x">Annuler</button><button class="btn ok" id="tr_ok">Enregistrer</button></div>';
+  sheet(h); $('#tr_x').onclick = closeSheet;
+  const send = async (body, btn) => {
+    btn.disabled = true;
+    try {
+      const x = await call('POST', Object.assign({ action: 'tableSet', coach: COACH, tab: t, ligne: r ? r.ligne : 0, avant: r ? r.v : [] }, body));
+      if (x.error) throw new Error(x.error === 'modifie' ? 'la ligne a changé dans le Sheet entre-temps, recharge et réessaie' : x.error === 'vide' ? 'la première case est obligatoire' : x.error);
+      const lib = TBL.lib; TBL = x; TBL.t = t; TBL.lib = lib; closeSheet(); renderCoach();
+      if (t === 'Types mesures' || t === 'Bibliothèque' || t === 'Échauffement' || t === 'Cycles') load();
+    } catch (e) { alert('Échec : ' + e.message); btn.disabled = false; }
+  };
+  if (r) $('#tr_d').onclick = () => { if (confirm('Supprimer « ' + (r.v[0] || 'cette ligne') + ' » ?')) send({ supprimer: true }, $('#tr_d')); };
+  $('#tr_ok').onclick = () => send({ values: TBL.head.map((x, i) => $('#tf' + i).value.trim()) }, $('#tr_ok'));
+}
+
 function renderCoach() {
   $('#hello').textContent = 'Espace coach';
-  const ctabs = '<div class="tabs"><button data-ct="coaches" class="' + (CVIEW === 'coaches' ? 'on' : '') + '">Coachés</button><button data-ct="mon" class="' + (CVIEW === 'mon' ? 'on' : '') + '">📈 Monitoring</button><button data-ct="fin" class="' + (CVIEW === 'fin' ? 'on' : '') + '">💶 Finances</button></div>';
+  const ctabs = '<div class="tabs"><button data-ct="coaches" class="' + (CVIEW === 'coaches' ? 'on' : '') + '">Coachés</button><button data-ct="mon" class="' + (CVIEW === 'mon' ? 'on' : '') + '">📈 Monitoring</button><button data-ct="fin" class="' + (CVIEW === 'fin' ? 'on' : '') + '">💶 Finances</button><button data-ct="set" class="' + (CVIEW === 'set' ? 'on' : '') + '">⚙️ Réglages</button></div>';
   const bindFilt = () => { if ($('#filt')) $('#filt').onchange = e => { setFilt(e.target.value); renderCoach(); }; };
   const cm = nom => { const c = D.coaches.find(x => x.nom === nom); const m = c.mesures || { types: [], histo: {} }; if (!m.types.length) m.types = D.typesMesures || []; return m; };
-  const bindCt = () => document.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { CVIEW = b.dataset.ct; renderCoach(); });
+  const bindCt = () => document.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { CVIEW = b.dataset.ct; TBL = null; renderCoach(); });
   const bindPay = () => {
     document.querySelectorAll('[data-paye]').forEach(b => b.onclick = () => openPaye(D.coaches.find(x => x.nom === b.dataset.paye)));
     document.querySelectorAll('[data-payset]').forEach(b => b.onclick = () => openPayEdit(D.coaches.find(x => x.nom === b.dataset.payset)));
@@ -1137,6 +1286,7 @@ function renderCoach() {
     };
     return;
   }
+  if (CVIEW === 'set') { $('#sub').textContent = TBL ? TBL.t : 'Coachés, zones, bibliothèque et listes'; $('#app').innerHTML = ctabs + reglagesHtml(); bindCt(); bindReglages(); return; }
   if (CVIEW === 'fin') { $('#sub').textContent = 'Encaissements et échéances'; $('#app').innerHTML = ctabs + financeHtml(); bindCt(); bindPay(); bindFinance(); return; }
   $('#sub').textContent = 'Semaine du ' + fmt(D.semaine);
   let h = ctabs + filtHtml(true) + '<div class="weeknav"><button id="pv">‹</button><div class="w"><b>Semaine du ' + fmt(D.semaine) + '</b><span>au ' + fmt(addDays(D.semaine, 6)) + '</span></div><button id="nx">›</button></div>';
