@@ -146,6 +146,8 @@ input[type=text],input[type=search]{width:100%;border:1.5px solid var(--line);bo
 .erow .g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px}
 .erow .g2{display:grid;grid-template-columns:70px 1fr;gap:6px}
 .erow input{padding:9px 10px!important;font-size:15px!important}
+.erow .mini{display:block}
+.erow .mini span{display:block;font-size:11px;font-weight:700;color:var(--mut);margin:0 0 2px 2px}
 .erow .tl{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;color:var(--mut)}
 .erow .tl button{border:0;background:var(--bg);border-radius:8px;padding:4px 9px;margin-left:4px;font-size:13px}
 select.fs{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;background:#fff}
@@ -531,9 +533,9 @@ function openEditSeance(c, s) {
     h += '<label class="f">Exercices</label>';
     rows.forEach((r, i) => {
       h += '<div class="erow" data-i="' + i + '"><div class="tl"><span>Exercice ' + (i + 1) + '</span><span><button data-up="' + i + '">↑</button><button data-dn="' + i + '">↓</button><button data-rm="' + i + '">✕</button></span></div>';
-      h += '<div class="g2" style="margin-top:6px"><input type="text" data-f="bloc" placeholder="Bloc" value="' + esc(r.bloc || '') + '"><input type="text" list="exl" data-f="exo" placeholder="Exercice (bibliothèque)" value="' + esc(r.exo || '') + '"></div>';
-      h += '<div class="g">' + F.slice(1).map(f => '<input type="text" data-f="' + f[0] + '" placeholder="' + f[1] + '" value="' + esc(r[f[0]] || '') + '">').join('') + '</div>';
-      h += '<input type="text" data-f="notes" placeholder="Consignes" style="margin-top:6px" value="' + esc(r.notes || '') + '"></div>';
+      h += '<div class="g2" style="margin-top:6px"><label class="mini"><span>Bloc</span><input type="text" data-f="bloc" value="' + esc(r.bloc || '') + '"></label><label class="mini"><span>Exercice</span><input type="text" list="exl" data-f="exo" placeholder="Bibliothèque" value="' + esc(r.exo || '') + '"></label></div>';
+      h += '<div class="g">' + F.slice(1).map(f => '<label class="mini"><span>' + f[1] + '</span><input type="text" data-f="' + f[0] + '" value="' + esc(r[f[0]] || '') + '"></label>').join('') + '</div>';
+      h += '<label class="mini" style="margin-top:6px"><span>Consignes</span><input type="text" data-f="notes" value="' + esc(r.notes || '') + '"></label></div>';
     });
     h += '<button class="ebtn alt" id="es_add">＋ Ajouter un exercice</button>';
     h += '<div class="btns"><button class="btn ghost" id="es_cl">Annuler</button><button class="btn ok" id="es_sv">Enregistrer</button></div>';
