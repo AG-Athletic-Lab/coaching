@@ -96,7 +96,15 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .bl{width:30px;height:30px;border-radius:10px;background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c);font-weight:800;font-size:13px;display:grid;place-items:center;flex:none}
 .ex .n{font-weight:700;font-size:15px}
 .rm1{font-size:12px;font-weight:700;color:#0c6b48;margin-top:2px}
-.ex .thumb{display:block;width:120px;height:120px;object-fit:contain;border-radius:10px;margin-top:6px;background:#fff;border:1px solid var(--line);cursor:zoom-in}
+.ex .thw{flex:none;width:84px}.ex .thumb{display:block;width:84px;height:84px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid var(--line);cursor:zoom-in}
+.blt{display:inline-block;min-width:22px;font-size:11px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 14%,#fff);border-radius:7px;padding:2px 6px;margin-right:6px;vertical-align:1px;text-align:center}
+.ss{border:1.5px solid color-mix(in srgb,var(--c) 35%,#fff);border-radius:14px;padding:10px 10px 4px;margin:10px 0;background:color-mix(in srgb,var(--c) 4%,#fff)}
+.ss .ex{padding:9px 0}.ss .ex:first-of-type{border-top:0}
+.ssh{display:flex;flex-direction:column;margin-bottom:2px}.ssh b{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--c)}.ssh small{font-size:12px;color:var(--mut)}
+.rounds{margin:8px 0 6px}.rnd{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:8px;background:#fff}
+.rh{font-size:12px;font-weight:800;padding:6px 10px;background:var(--bg);display:flex;justify-content:space-between}.rh small{font-weight:700;color:var(--mut)}
+.rnd .set{border-top:1px solid var(--line)}.rnd .set .sn{min-width:26px;text-align:center}
+.rrep{font-size:12px;color:var(--mut);padding:5px 10px;border-top:1px dashed var(--line);background:#fafafa}
 .zimg{width:100%;border-radius:12px}
 .ex .cons{font-size:12.5px;color:#333;background:#f6f6f2;border-radius:8px;padding:6px 8px;margin-top:5px;white-space:pre-wrap}
 .ex .demo{display:inline-block;margin-top:5px;font-size:12px;font-weight:800;color:#c4302b;text-decoration:none;border:1.5px solid #f0c9c7;border-radius:20px;padding:3px 10px}
@@ -330,11 +338,68 @@ function openNote(W) {
 }
 
 document.addEventListener('click', e => { const z = e.target.closest && e.target.closest('[data-zoom]'); if (!z) return; e.stopPropagation(); e.preventDefault(); sheet('<img class="zimg" src="' + esc(z.dataset.zoom) + '" alt=""><div class="btns"><button class="btn ghost" id="zx">Fermer</button></div>'); $('#zx').onclick = closeSheet; }, true);
+const ficheOf = r => (D.fiches || {})[String(r.exo || '').trim().toLowerCase()];
+function thumbHtml(r) {
+  const f = ficheOf(r), img = f && /^https?:\/\//i.test(f.image) ? f.image : '';
+  return img ? '<img class="thumb" src="' + esc(img) + '" alt="' + esc(r.exo) + '" loading="lazy" data-zoom="' + esc(img) + '" onerror="this.remove()">' : '';
+}
+const nSeries = r => { const n = /^\d+$/.test(r.series || '') ? +r.series : 0; return n >= 1 && n <= 15 ? n : 0; };
+const repsTxt = r => r.reps ? (/^\d+(\s*[-à]\s*\d+)?$/.test(r.reps) ? r.reps + ' reps' : r.reps) : '';
+const chargeTxt = r => r.charge && r.charge !== '-' ? r.charge : '';
+const metaHtml = L => { const m = L.filter(x => x[1] && x[1] !== '-').map(x => '<span><em>' + x[0] + '</em>' + esc(x[1]) + '</span>').join(''); return m ? '<div class="meta">' + m + '</div>' : ''; };
+// Enchaînements : lignes consécutives du même bloc (« 1 » et « 1 », ou « A1 » et « A2 »)
+function groupRows(rows) {
+  const key = b => { b = String(b || '').trim(); const m = /^([A-Za-z]+)\d+$/.exec(b); return m ? m[1].toUpperCase() : b; };
+  const G = [];
+  rows.forEach(r => { const k = key(r.bloc), g = G[G.length - 1]; if (k && g && g.k === k) g.rows.push(r); else G.push({ k, rows: [r] }); });
+  return G;
+}
+// Un exercice : miniature à gauche, texte à droite. full = séries détaillées dessous (exercice seul)
+function exHtml(r, badge, full) {
+  const th = thumbHtml(r), n = nSeries(r);
+  let body = '<div class="n">' + (th ? '<span class="blt">' + esc(badge) + '</span>' : '') + esc(r.exo) + '</div>' + (r.groupe ? '<div class="grp">🎯 ' + esc(r.groupe) + '</div>' : '') + demoHtml(r);
+  if (full && n) {
+    let sets = '';
+    for (let k = 1; k <= n; k++) sets += '<div class="set"><span class="sn">Série ' + k + '</span><span class="sr">' + esc(repsTxt(r)) + '</span>' + (chargeTxt(r) ? '<span class="sc">' + esc(chargeTxt(r)) + '</span>' : '') + '</div>';
+    body += '<div class="sets">' + sets + '</div>' + metaHtml([['Tempo', r.tempo], ['Repos', r.repos]]);
+  } else if (full) {
+    const q = r.series && r.reps ? r.series + ' × ' + r.reps : (r.reps || (r.series ? r.series + ' séries' : ''));
+    body += (q ? '<div class="q">' + esc(q) + '</div>' : '') + metaHtml([['Tempo', r.tempo], ['Charge', r.charge], ['Repos', r.repos]]);
+  } else {
+    const q = [repsTxt(r), chargeTxt(r)].filter(Boolean).join(' · ');
+    body += (q ? '<div class="q">' + esc(q) + '</div>' : '') + metaHtml([['Tempo', r.tempo]]);
+  }
+  if (r.notes) body += '<div class="note">' + esc(r.notes) + '</div>';
+  return '<div class="ex">' + (th ? '<div class="thw">' + th + '</div>' : '<div class="bl">' + esc(badge) + '</div>') + '<div style="flex:1;min-width:0">' + body + '</div></div>';
+}
+function supersetHtml(g) {
+  const R = g.rows, nb = R.length, L = i => String.fromCharCode(97 + i);
+  const lab = nb === 2 ? 'Superset' : nb === 3 ? 'Triset' : 'Circuit';
+  const base = String(g.k || '').trim(), distinct = new Set(R.map(r => String(r.bloc || '').trim().toUpperCase())).size === nb, tag = i => distinct ? String(R[i].bloc).trim().toUpperCase() : base + L(i);
+  let h = '<div class="ss"><div class="ssh"><b>' + lab + (base ? ' · bloc ' + esc(base) : '') + '</b><small>' + nb + ' exercices enchaînés, sans pause entre eux</small></div>';
+  R.forEach((r, i) => { h += exHtml(r, tag(i), false); });
+  const nS = Math.max.apply(null, R.map(nSeries));
+  if (nS) {
+    const rest = (R.slice().reverse().find(r => r.repos && r.repos !== '-') || {}).repos;
+    h += '<div class="rounds">';
+    for (let k = 1; k <= nS; k++) {
+      h += '<div class="rnd"><div class="rh">Série ' + k + (k === 1 ? '<small>' + R.map((r, i) => tag(i)).join(' → ') + '</small>' : '') + '</div>';
+      R.forEach((r, i) => { if (nSeries(r) >= k) h += '<div class="set"><span class="sn">' + esc(tag(i)) + '</span><span class="sr">' + esc(r.exo) + (repsTxt(r) ? ' · ' + esc(repsTxt(r)) : '') + '</span>' + (chargeTxt(r) ? '<span class="sc">' + esc(chargeTxt(r)) + '</span>' : '') + '</div>'; });
+      if (rest && k < nS) h += '<div class="rrep">⏱ Repos ' + esc(rest) + ' puis série ' + (k + 1) + '</div>';
+      h += '</div>';
+    }
+    h += '</div>';
+  } else {
+    const q = R.map((r, i) => tag(i) + ' ' + (r.series && r.reps ? r.series + ' × ' + r.reps : (r.reps || ''))).join(' · ');
+    h += '<div class="q" style="padding:6px 0">' + esc(q) + '</div>' + metaHtml([['Repos', (R.slice().reverse().find(r => r.repos && r.repos !== '-') || {}).repos]]);
+  }
+  return h + '</div>';
+}
 function demoHtml(r) {
-  const f = (D.fiches || {})[String(r.exo || '').trim().toLowerCase()];
+  const f = ficheOf(r);
   if (!f) return '';
-  const img = /^https?:\/\//i.test(f.image) ? f.image : '', vid = /^https?:\/\//i.test(f.video) ? f.video : '';
-  return (img ? '<img class="thumb" src="' + esc(img) + '" alt="' + esc(r.exo) + '" loading="lazy" data-zoom="' + esc(img) + '" onerror="this.remove()">' : '') + (f.consignes ? '<div class="cons">📌 ' + esc(f.consignes) + '</div>' : '') + '<a class="demo" href="' + esc(vid || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(r.exo + ' exercice technique')) + '" target="_blank" rel="noopener">▶ ' + (vid ? 'Voir la vidéo' : 'Voir la démo') + '</a>';
+  const vid = /^https?:\/\//i.test(f.video) ? f.video : '';
+  return (f.consignes ? '<div class="cons">📌 ' + esc(f.consignes) + '</div>' : '') + '<a class="demo" href="' + esc(vid || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(r.exo + ' exercice technique')) + '" target="_blank" rel="noopener">▶ ' + (vid ? 'Voir la vidéo' : 'Voir la démo') + '</a>';
 }
 function card(s, i, echo) {
   const done = s.retour && s.retour.fait, c = col(s.type);
@@ -346,21 +411,7 @@ function card(s, i, echo) {
       return '<div class="wl"><b>' + esc(e.exo) + '</b>' + (q ? ' · ' + esc(q) : '') + (e.notes ? '<small>' + esc(e.notes) + '</small>' : '') + '</div>';
     }).join('') + '</details>';
   }
-  s.rows.forEach(r => {
-    const nS = /^\d+$/.test(r.series || '') ? +r.series : 0;
-    if (nS >= 1 && nS <= 15) {
-      const reps = r.reps ? (/^\d+(\s*[-à]\s*\d+)?$/.test(r.reps) ? r.reps + ' reps' : r.reps) : '';
-      const charge = r.charge && r.charge !== '-' ? r.charge : '';
-      let sets = '';
-      for (let k = 1; k <= nS; k++) sets += '<div class="set"><span class="sn">Série ' + k + '</span><span class="sr">' + esc(reps) + '</span>' + (charge ? '<span class="sc">' + esc(charge) + '</span>' : '') + '</div>';
-      const meta = [['Tempo', r.tempo], ['Repos', r.repos]].filter(m => m[1] && m[1] !== '-').map(m => '<span><em>' + m[0] + '</em>' + esc(m[1]) + '</span>').join('');
-      h += '<div class="ex"><div class="bl">' + esc(r.bloc || '•') + '</div><div style="flex:1;min-width:0"><div class="n">' + esc(r.exo) + '</div>' + (r.groupe ? '<div class="grp">🎯 ' + esc(r.groupe) + '</div>' : '') + demoHtml(r) + '<div class="sets">' + sets + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + (r.notes ? '<div class="note">' + esc(r.notes) + '</div>' : '') + '</div></div>';
-      return;
-    }
-    const q = [r.series && r.reps ? r.series + ' × ' + r.reps : (r.reps || (r.series ? r.series + ' séries' : ''))].filter(Boolean).join('');
-    const meta = [['Tempo', r.tempo], ['Charge', r.charge], ['Repos', r.repos]].filter(m => m[1] && m[1] !== '-').map(m => '<span><em>' + m[0] + '</em>' + esc(m[1]) + '</span>').join('');
-    h += '<div class="ex"><div class="bl">' + esc(r.bloc || '•') + '</div><div style="flex:1;min-width:0"><div class="n">' + esc(r.exo) + '</div>' + (r.groupe ? '<div class="grp">🎯 ' + esc(r.groupe) + '</div>' : '') + demoHtml(r) + (q ? '<div class="q">' + esc(q) + '</div>' : '') + (meta ? '<div class="meta">' + meta + '</div>' : '') + (r.notes ? '<div class="note">' + esc(r.notes) + '</div>' : '') + '</div></div>';
-  });
+  groupRows(s.rows).forEach(g => { h += g.rows.length > 1 ? supersetHtml(g) : exHtml(g.rows[0], g.rows[0].bloc || '•', true); });
   h += '<div class="actions">';
   if (done) {
     h += '<div class="retour">✓ Réalisée le <b>' + esc(fmtL(s.retour.jour)) + '</b>' + (s.retour.commentaire ? '<small>« ' + esc(s.retour.commentaire) + ' »</small>' : '') + '</div><button class="btn ghost" data-done="' + i + '">Modifier</button>';
