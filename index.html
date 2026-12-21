@@ -58,10 +58,12 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .pay em{display:block;font-style:normal;font-weight:800;margin-top:3px}
 .cpay{border-radius:10px;padding:7px 10px;margin:6px 0;font-size:13px;background:#eef7f1}
 .cpay{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cpay span{flex:1}
-.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.kpis div{background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:0 2px 12px rgba(0,0,0,.07)}.kpis small{display:block;color:var(--mut);font-size:12px}.kpis b{font-size:20px}
+.fk{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.fk div{background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:0 2px 12px rgba(0,0,0,.07)}.fk small{display:block;color:var(--mut);font-size:12px}.fk b{font-size:20px}
 .fbars{display:flex;align-items:flex-end;gap:4px;height:130px;padding-top:14px}.fbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:10px;color:var(--mut)}.fbars i{display:block;width:100%;background:#111;border-radius:4px 4px 0 0;min-height:1px}.fbars .v{font-size:9px;color:#111}
 .xdel{border:0;background:transparent;color:#a12;font-weight:800;font-size:14px;padding:2px 4px}
 .payset{border:0;background:transparent;font-size:14px;padding:2px 4px}
+.filt{display:flex;align-items:center;gap:8px;margin-bottom:10px}.filt span{font-weight:800;font-size:13px}.filt select{flex:1;padding:8px 10px;font-size:15px}
+.mrow{cursor:pointer}
 .paybtn{border:0;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:800;background:#111;color:#fff}
 .cpay.soon{background:#fff3dc}.cpay.late{background:#fde3e3}
 .okmsg{background:#eef7f1;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
@@ -432,7 +434,8 @@ function chartSvg(o) {
   return '<svg viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg>';
 }
 const dm = iso => iso.slice(8) + '/' + iso.slice(5, 7);
-function monitoringHtml(m) {
+function monitoringHtml(m, suivi) {
+  if (suivi === undefined) suivi = true;
   const S = m.semaines, cur = S[S.length - 1], prev4 = S.slice(-5, -1).map(w => w.charge);
   const avg4 = prev4.length ? prev4.reduce((a, b) => a + b, 0) / prev4.length : 0;
   const ml = S.map(w => dm(w.semaine));
@@ -446,7 +449,7 @@ function monitoringHtml(m) {
   let h = '<div class="kpis">';
   h += '<div class="kpi"><small>Charge sem.</small><b>' + nf(cur.charge) + '</b><i class="n">' + (pct === null ? 'UA' : (pct > 0 ? '+' : '') + pct + ' % vs 4 sem') + '</i></div>';
   h += '<div class="kpi"><small>Séances</small><b>' + cur.faites + ' / ' + cur.prevues + '</b><i class="n">faites / prévues</i></div>';
-  h += '<div class="kpi"><small>Wellness 7 j</small><b>' + (w7 === null ? '–' : (Math.round(w7 * 10) / 10).toString().replace('.', ',')) + '</b><i class="' + (wBaisse ? 'w' : '') + '">' + (w7 === null ? '' : (wBaisse ? '⚠ baisse' : 'stable')) + '</i></div>';
+  if (suivi) h += '<div class="kpi"><small>Wellness 7 j</small><b>' + (w7 === null ? '–' : (Math.round(w7 * 10) / 10).toString().replace('.', ',')) + '</b><i class="' + (wBaisse ? 'w' : '') + '">' + (w7 === null ? '' : (wBaisse ? '⚠ baisse' : 'stable')) + '</i></div>';
   h += '<div class="kpi"><small>Monotonie</small><b>' + (mo === null ? '–' : String(mo).replace('.', ',')) + '</b><i class="' + (mo !== null && mo > 2 ? 'w' : '') + '">' + (mo === null ? '' : (mo > 2 ? '⚠ élevée' : 'OK')) + '</i></div>';
   h += '<div class="kpi"><small>Strain</small><b>' + nf(stn) + '</b><i class="' + (stn > 10000 ? 'c' : stn > 6000 ? 'w' : '') + '">' + (stn === null ? '' : (stn > 10000 ? 'critique' : stn > 6000 ? 'attention' : 'OK')) + '</i></div>';
   h += '<div class="kpi"><small>Cumul 4 sem</small><b>' + nf(S.slice(-4).reduce((a, x) => a + x.charge, 0)) + '</b><i class="n">UA</i></div>';
@@ -455,7 +458,7 @@ function monitoringHtml(m) {
   h += blk('Charge hebdomadaire (UA = RPE × min)', chartSvg({ labels: ml, bars: S.map(w => w.charge), lines: [{ vals: ma, color: '#d9582a' }], step: 2 }), '<span><s style="background:#111"></s>Charge</span><span><s style="background:#d9582a"></s>Moyenne 4 sem</span>');
   h += blk('Contrainte (strain)', chartSvg({ labels: ml, bars: S.map(w => w.strain), hlines: [{ y: 6000, color: '#e69a19' }, { y: 10000, color: '#c0261f' }], ymax: Math.max(11000, ...S.map(w => w.strain || 0)), step: 2 }), '<span><s style="background:#e69a19"></s>6 000</span><span><s style="background:#c0261f"></s>10 000</span>');
   h += blk('Charge quotidienne, 28 jours', chartSvg({ labels: m.jours.map(d => dm(d.d)), bars: m.jours.map(d => d.charge), step: 7 }));
-  h += blk('Wellness quotidien (/25)', chartSvg({ labels: m.jours.map(d => dm(d.d)), lines: [{ vals: m.jours.map(d => d.wellness), color: '#2e8b6a', dots: true }], ymin: 5, ymax: 25, step: 7 }));
+  if (suivi) h += blk('Wellness quotidien (/25)', chartSvg({ labels: m.jours.map(d => dm(d.d)), lines: [{ vals: m.jours.map(d => d.wellness), color: '#2e8b6a', dots: true }], ymin: 5, ymax: 25, step: 7 }));
   h += blk('Monotonie hebdomadaire', chartSvg({ labels: ml, lines: [{ vals: S.map(w => w.monotonie), color: '#111', dots: true }], hlines: [{ y: 2, color: '#c0261f' }], ymin: 0, ymax: Math.max(2.5, ...S.map(w => w.monotonie || 0)), step: 2 }), '<span><s style="background:#c0261f"></s>Seuil 2</span>');
   h += blk('Séances faites vs prévues', chartSvg({ labels: ml, bars: S.map(w => w.prevues), barColor: '#c9c9c9', lines: [{ vals: S.map(w => w.faites), color: '#111', dots: true }], ymax: Math.max(4, ...S.map(w => w.prevues)) + 1, step: 2 }), '<span><s style="background:#c9c9c9"></s>Prévues</span><span><s style="background:#111"></s>Faites</span>');
   return h;
@@ -743,7 +746,7 @@ function financeHtml() {
   const retard = pay.filter(x => x.p.echeance < t), aVenir = pay.filter(x => x.p.echeance >= t && x.p.echeance < fin);
   const fac = per => { per = String(per || 'mensuelle').toLowerCase(); return per.startsWith('trim') ? 1 / 3 : per.startsWith('ann') ? 1 / 12 : per.startsWith('ponct') ? 0 : 1; };
   const mrr = D.coaches.reduce((s, c) => s + (c.paiement && Number(c.paiement.montant) ? Number(c.paiement.montant) * fac(c.paiement.periodicite) : 0), 0);
-  let h = '<div class="kpis"><div><small>Encaissé ce mois</small><b>' + euros(encMois) + '</b></div><div><small>Encaissé en ' + an + '</small><b>' + euros(encAn) + '</b></div><div><small>Total encaissé</small><b>' + euros(encTot) + '</b></div><div><small>Revenu mensuel prévu</small><b>' + euros(Math.round(mrr * 100) / 100) + '</b></div></div>';
+  let h = '<div class="fk"><div><small>Encaissé ce mois</small><b>' + euros(encMois) + '</b></div><div><small>Encaissé en ' + an + '</small><b>' + euros(encAn) + '</b></div><div><small>Total encaissé</small><b>' + euros(encTot) + '</b></div><div><small>Revenu mensuel prévu</small><b>' + euros(Math.round(mrr * 100) / 100) + '</b></div></div>';
   // 12 derniers mois
   const ms = []; for (let i = 11; i >= 0; i--) { const d = new Date(+an, +t.slice(5, 7) - 1 - i, 15); ms.push(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2)); }
   const vals = ms.map(k => sum(F.filter(x => x.date.slice(0, 7) === k))), mx = Math.max(1, ...vals);
@@ -764,20 +767,61 @@ function bindFinance() {
     catch (e) { alert('Échec : ' + e.message); b.disabled = false; }
   });
 }
-let CVIEW = 'coaches';
+let CVIEW = 'coaches', FILT = (() => { try { return localStorage.getItem('agl_filt') || ''; } catch (e) { return ''; } })();
+function setFilt(v) { FILT = v; try { localStorage.setItem('agl_filt', v); } catch (e) {} }
+function filtHtml(withAll) {
+  const ok = D.coaches.some(c => c.nom === FILT); if (!ok) FILT = '';
+  return '<div class="filt"><span>Sportif</span><select class="fs" id="filt">' + (withAll ? '<option value="">Tous les sportifs (' + D.coaches.length + ')</option>' : '') + D.coaches.map(c => '<option' + (c.nom === FILT ? ' selected' : '') + '>' + esc(c.nom) + '</option>').join('') + '</select></div>';
+}
+function monitorHtml() {
+  if (!FILT) {
+    let h = '<div class="cc"><h3>Vue d\'ensemble · semaine du ' + esc(fmt(D.semaine)) + '</h3>';
+    D.coaches.forEach(c => {
+      const S = c.monitoring && c.monitoring.semaines || [], cur = S[S.length - 1] || {}, w7 = c.monitoring ? c.monitoring.wellness7 : null;
+      h += '<div class="li mrow" data-pick="' + esc(c.nom) + '"><span><b>' + esc(c.nom) + '</b><br><small>' + (c.suivi ? '🟢 suivi forme actif' : '⚪ suivi forme inactif') + '</small></span><span style="text-align:right">' + c.faites + '/' + c.prevues + ' séances' + (cur.charge ? '<br><small>charge ' + Math.round(cur.charge) + ' UA</small>' : '') + (c.suivi && w7 != null ? '<br><small>wellness ' + String(Math.round(w7 * 10) / 10).replace('.', ',') + '/25</small>' : '') + ' ›</span></div>';
+    });
+    return h + '</div><div class="lg" style="text-align:center">Choisis un sportif pour voir son suivi détaillé.</div>';
+  }
+  const c = D.coaches.find(x => x.nom === FILT);
+  let h = '<div class="cc"><h3>' + esc(c.nom) + '<span class="pill ' + (c.suivi ? 'g' : '') + '">' + (c.suivi ? 'Suivi actif' : 'Suivi inactif') + '</span></h3>';
+  h += '<div class="lg" style="margin:4px 0 8px">' + (c.suivi ? 'Le sportif remplit son wellness chaque jour et son RPE après chaque séance.' : 'Sans suivi actif, tu vois ses séances réalisées et l\'évolution de ses mesures. Active le suivi pour avoir sa forme (wellness) et sa charge (RPE).') + '</div>';
+  h += '<button class="ebtn' + (c.suivi ? ' alt' : '') + '" id="suivi_t" style="width:100%">' + (c.suivi ? 'Désactiver le suivi forme' : 'Activer le suivi forme (wellness + RPE)') + '</button>';
+  if (c.suivi && c.wellness) h += '<div class="li"><span>Dernier wellness (' + esc(fmt(c.wellness.date)) + ')</span><span>' + esc(c.wellness.score) + '/25 · ' + esc(c.wellness.detail.join('-')) + '</span></div>';
+  h += '</div>';
+  h += '<div class="cc"><h3>Forme et charge</h3>' + (c.monitoring && c.monitoring.semaines && c.monitoring.semaines.length ? monitoringHtml(c.monitoring, c.suivi) : '<div class="li"><span>Pas encore de données.</span></div>') + '</div>';
+  h += '<div class="cc"><h3>Mesures</h3><div class="mesbox" data-for="' + esc(c.nom) + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div></div>';
+  return h;
+}
+
 
 function renderCoach() {
   $('#hello').textContent = 'Écran coach';
-  const ctabs = '<div class="tabs"><button data-ct="coaches" class="' + (CVIEW === 'coaches' ? 'on' : '') + '">Coachés</button><button data-ct="fin" class="' + (CVIEW === 'fin' ? 'on' : '') + '">💶 Finances</button></div>';
+  const ctabs = '<div class="tabs"><button data-ct="coaches" class="' + (CVIEW === 'coaches' ? 'on' : '') + '">Coachés</button><button data-ct="mon" class="' + (CVIEW === 'mon' ? 'on' : '') + '">📈 Monitoring</button><button data-ct="fin" class="' + (CVIEW === 'fin' ? 'on' : '') + '">💶 Finances</button></div>';
+  const bindFilt = () => { if ($('#filt')) $('#filt').onchange = e => { setFilt(e.target.value); renderCoach(); }; };
+  const cm = nom => { const c = D.coaches.find(x => x.nom === nom); const m = c.mesures || { types: [], histo: {} }; if (!m.types.length) m.types = D.typesMesures || []; return m; };
   const bindCt = () => document.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { CVIEW = b.dataset.ct; renderCoach(); });
   const bindPay = () => {
     document.querySelectorAll('[data-paye]').forEach(b => b.onclick = () => openPaye(D.coaches.find(x => x.nom === b.dataset.paye)));
     document.querySelectorAll('[data-payset]').forEach(b => b.onclick = () => openPayEdit(D.coaches.find(x => x.nom === b.dataset.payset)));
   };
+  if (CVIEW === 'mon') {
+    $('#sub').textContent = 'Suivi de forme, charge et mesures';
+    $('#app').innerHTML = ctabs + filtHtml(true) + monitorHtml(); bindCt(); bindFilt();
+    document.querySelectorAll('[data-pick]').forEach(e => e.onclick = () => { setFilt(e.dataset.pick); renderCoach(); window.scrollTo(0, 0); });
+    document.querySelectorAll('.mesbox').forEach(box => bindMes(box, cm, nom => ({ coach: true, nom: nom })));
+    if ($('#suivi_t')) $('#suivi_t').onclick = async () => {
+      const c = D.coaches.find(x => x.nom === FILT), on = !c.suivi;
+      if (!confirm((on ? 'Activer' : 'Désactiver') + ' le suivi forme de ' + c.nom + ' ?' + (on ? ' Il devra remplir son wellness chaque jour et son RPE après chaque séance.' : ''))) return;
+      const b = $('#suivi_t'); b.disabled = true; b.textContent = '…';
+      try { const r = await call('POST', { action: 'suiviSet', coach: COACH, nom: c.nom, actif: on }); if (r.error) throw new Error(r.error); c.suivi = r.suivi; renderCoach(); }
+      catch (e) { alert('Échec : ' + e.message); renderCoach(); }
+    };
+    return;
+  }
   if (CVIEW === 'fin') { $('#sub').textContent = 'Encaissements et échéances'; $('#app').innerHTML = ctabs + financeHtml(); bindCt(); bindPay(); bindFinance(); return; }
   $('#sub').textContent = 'Semaine du ' + fmt(D.semaine);
-  let h = ctabs + '<div class="weeknav"><button id="pv">‹</button><div class="w"><b>Semaine du ' + fmt(D.semaine) + '</b><span>au ' + fmt(addDays(D.semaine, 6)) + '</span></div><button id="nx">›</button></div>';
-  D.coaches.forEach(c => {
+  let h = ctabs + filtHtml(true) + '<div class="weeknav"><button id="pv">‹</button><div class="w"><b>Semaine du ' + fmt(D.semaine) + '</b><span>au ' + fmt(addDays(D.semaine, 6)) + '</span></div><button id="nx">›</button></div>';
+  D.coaches.filter(c => !FILT || c.nom === FILT).forEach(c => {
     const ok = c.prevues && c.faites === c.prevues;
     h += '<div class="cc"><h3>' + esc(c.nom) + '<span class="pill ' + (ok ? 'g' : (c.prevues ? 'o' : '')) + '">' + c.faites + '/' + c.prevues + ' séances</span></h3>';
     { const P = payInfo(c.paiement); h += P ? '<div class="cpay ' + P.cls + '"><span>💳 ' + [P.montant, P.date ? 'échéance ' + P.date : (c.paiement.dernier ? 'payé le ' + fmtY(c.paiement.dernier) : '')].filter(Boolean).map(esc).join(' · ') + (P.jours !== null && P.jours < 0 ? ' · <b>en retard (' + (-P.jours) + ' j)</b>' : (P.cls === 'soon' ? ' · <b>bientôt</b>' : '')) + (c.paiement.periodicite ? ' <small>(' + esc(c.paiement.periodicite.toLowerCase()) + ')</small>' : '') + '</span><button class="payset" data-payset="' + esc(c.nom) + '" title="Modifier">✏️</button>' + (P.date ? '<button class="paybtn" data-paye="' + esc(c.nom) + '">✓ Payé</button>' : '') + '</div>' : '<div class="cpay"><span style="color:var(--mut)">💳 Aucun paiement renseigné</span><button class="paybtn" data-payset="' + esc(c.nom) + '">＋ Paiement</button></div>'; }
@@ -796,7 +840,7 @@ function renderCoach() {
       if (c.wellness) h += '<div class="li"><span>Dernier wellness (' + esc(fmt(c.wellness.date)) + ')</span><span>' + esc(c.wellness.score) + '/25 · ' + esc(c.wellness.detail.join('-')) + '</span></div>';
     }
     c.commentaires.forEach(m => { h += '<div class="cm"><small>' + esc(m.seance) + ' · ' + esc(fmt(m.jour)) + '</small>' + esc(m.texte) + '</div>'; });
-    if (c.monitoring) { const o = OPEN['mon:' + c.nom]; h += '<button class="mbtn" data-mon="' + esc(c.nom) + '">' + (o ? '▲ Masquer le monitoring' : '📈 Monitoring') + '</button><div class="mon" data-for="' + esc(c.nom) + '" style="display:' + (o ? 'block' : 'none') + '">' + (o ? monitoringHtml(c.monitoring) : '') + '</div>'; }
+    h += '<button class="mbtn" data-gomon="' + esc(c.nom) + '">📈 Monitoring</button>';
     { const o = OPEN['mes:' + c.nom]; h += '<button class="mbtn alt" data-mesb="' + esc(c.nom) + '">' + (o ? '▲ Masquer les mesures' : '📏 Mesures') + '</button><div class="mesbox" data-for="' + esc(c.nom) + '" style="display:' + (o ? 'block' : 'none') + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div>'; }
     h += '</div>';
   });
@@ -825,7 +869,8 @@ function renderCoach() {
   });
   bindCt(); bindPay();
   document.querySelectorAll('[data-cpw]').forEach(b => b.onclick = () => openCopy(D.coaches.find(x => x.nom === b.dataset.cpw), null));
-  const cm = nom => { const c = D.coaches.find(x => x.nom === nom); const m = c.mesures || { types: [], histo: {} }; if (!m.types.length) m.types = D.typesMesures || []; return m; };
+  bindFilt();
+  document.querySelectorAll('[data-gomon]').forEach(b => b.onclick = () => { setFilt(b.dataset.gomon); CVIEW = 'mon'; renderCoach(); window.scrollTo(0, 0); });
   document.querySelectorAll('.mesbox').forEach(box => bindMes(box, cm, nom => ({ coach: true, nom: nom })));
 }
 
