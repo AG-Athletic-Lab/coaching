@@ -1050,19 +1050,40 @@ function actListHtml(list, coach) {
 function renderAct() {
   $('#hello').textContent = 'Salut ' + D.nom + ' 👋';
   $('#sub').textContent = 'Tes activités et leur analyse';
-  let h = tabsHtml() + '<div class="cc"><h3>Mes activités</h3><button class="addm" id="imp">＋ Importer un fichier (.fit, .gpx, .tcx)</button><input type="file" id="impf" accept=".fit,.gpx,.tcx" style="display:none">' + actListHtml(D.activites || [], false) + '</div>';
+  let h = tabsHtml() + '<div class="cc"><h3>Mes activités</h3><button class="addm" id="imp">＋ Importer un fichier (.fit, .gpx, .tcx)</button><input type="file" id="impf" accept=".fit,.gpx,.tcx,.zip" style="display:none">' + actListHtml(D.activites || [], false) + '</div>';
   $('#app').innerHTML = h; bindTabs(); setCountdown();
   $('#imp').onclick = () => $('#impf').click();
   $('#impf').onchange = e => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
   document.querySelectorAll('[data-act]').forEach(e => e.onclick = () => openActivite((D.activites || []).find(a => a.ligne === +e.dataset.act), { coach: false, nom: D.nom, M: D.mesures, back: renderAct }));
 }
+// Fichier .zip (export Garmin Connect…) : on extrait le premier .fit/.gpx/.tcx
+async function unzipFirst(buf) {
+  const v = new DataView(buf), u8 = new Uint8Array(buf);
+  let e = -1; for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('archive .zip illisible');
+  let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
+  for (let k = 0; k < n; k++) {
+    const meth = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl));
+    p += 46 + nl + xl + cl;
+    if (!/\.(fit|gpx|tcx)$/i.test(name) || /(^|\/)\./.test(name)) continue;
+    const ds = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true), data = u8.slice(ds, ds + csize);
+    if (meth === 0) return { name, buf: data.buffer };
+    if (meth !== 8 || typeof DecompressionStream === 'undefined') throw new Error('décompresse le .zip puis importe le fichier qu\'il contient');
+    const out = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    return { name, buf: out };
+  }
+  throw new Error('aucun fichier .fit, .gpx ou .tcx dans le .zip');
+}
 async function importFile(f) {
   sheet('<h2>Lecture du fichier…</h2><p>' + esc(f.name) + '</p>');
   let A;
   try {
-    const raw = /\.fit$/i.test(f.name) ? parseFIT(await f.arrayBuffer()) : parseXML(await f.text());
+    let name = f.name, buf = await f.arrayBuffer();
+    if (/\.zip$/i.test(name)) { const z = await unzipFirst(buf); name = z.name; buf = z.buf; }
+    const raw = /\.fit$/i.test(name) ? parseFIT(buf) : parseXML(new TextDecoder().decode(buf));
     A = buildActivity(raw); A.sport = raw.sport || 'Course';
-  } catch (e) { sheet('<h2>Fichier non reconnu</h2><p>' + esc(e.message) + '. Formats acceptés : .fit, .gpx, .tcx.</p><div class="btns"><button class="btn ok" id="ix">Fermer</button></div>'); $('#ix').onclick = closeSheet; return; }
+  } catch (e) { sheet('<h2>Fichier non reconnu</h2><p>' + esc(e.message) + '. Formats acceptés : .fit, .gpx, .tcx (ou un .zip qui en contient un).</p><div class="btns"><button class="btn ok" id="ix">Fermer</button></div>'); $('#ix').onclick = closeSheet; return; }
   const R = A.resume;
   let h = '<h2>Nouvelle activité</h2><p>' + esc(fmtY(R.date)) + ' · ' + durTxt(R.duree) + (R.dist ? ' · ' + (R.dist / 1000).toFixed(2).replace('.', ',') + ' km' : '') + (R.fcMoy ? ' · FC moy ' + R.fcMoy : '') + '</p>';
   h += '<div class="row2"><div><label class="f">Sport</label><select class="fs" id="ia_s">' + ['Course', 'Trail', 'Vélo', 'Natation', 'Marche', 'Randonnée', 'Autre'].map(x => '<option' + (x === A.sport ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div><div><label class="f">Date</label><input type="date" id="ia_d" value="' + R.date + '"></div></div>';
