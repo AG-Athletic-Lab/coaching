@@ -64,6 +64,12 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .payset{border:0;background:transparent;font-size:14px;padding:2px 4px}
 .filt{display:flex;align-items:center;gap:8px;margin-bottom:10px}.filt span{font-weight:800;font-size:13px}.filt select{flex:1;padding:8px 10px;font-size:15px}
 .mrow{cursor:pointer}
+#cd{position:absolute;right:16px;top:calc(18px + env(safe-area-inset-top));z-index:2;text-align:right;cursor:pointer;background:rgba(255,255,255,.12);border-radius:14px;padding:6px 10px;max-width:46%}
+#cd b{display:block;font-size:22px;line-height:1.1}#cd span{display:block;font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#cd .add{font-size:12px;font-weight:800;opacity:1}
+.ainfo{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:12.5px;color:var(--mut);min-height:22px}.ainfo span{background:var(--bg);border-radius:8px;padding:3px 7px;color:#111;font-weight:700}
+.achart{background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:10px;box-shadow:0 2px 12px rgba(0,0,0,.07)}.achart svg{width:100%;height:120px;display:block;touch-action:pan-y;cursor:crosshair}.achart h4{display:flex;justify-content:space-between;margin:0 0 6px;font-size:13px}.rng{font-weight:400;color:var(--mut);font-size:11px}
+.zrow{display:grid;grid-template-columns:130px 1fr 96px;gap:8px;align-items:center;font-size:12.5px;margin:6px 0}.zn small{display:block;color:var(--mut);font-size:11px}.zb{background:var(--bg);border-radius:6px;height:12px;overflow:hidden}.zb i{display:block;height:100%}.zv{text-align:right;font-weight:700}
+.li.act{cursor:pointer}.cobj{font-size:13px;margin:6px 0;background:#eef2ff;border-radius:10px;padding:7px 10px}
 .paybtn{border:0;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:800;background:#111;color:#fff}
 .cpay.soon{background:#fff3dc}.cpay.late{background:#fde3e3}
 .okmsg{background:#eef7f1;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
@@ -271,6 +277,7 @@ function pickWeek(first) {
 
 function render() {
   if (VIEW === 'mes') { renderMes(); return; }
+  if (VIEW === 'act') { renderAct(); return; }
   $('#hello').textContent = 'Salut ' + D.nom + ' 👋';
   const W = D.semaines[wi];
   if (!W) { $('#sub').textContent = 'Pas encore de programme'; $('#app').innerHTML = tabsHtml() + '<div class="empty">Ton coach n\'a pas encore publié ta semaine.</div>'; bindTabs(); return; }
@@ -293,8 +300,10 @@ function render() {
       : '<div class="wcard" id="wc"><div style="font-size:28px">⚡</div><div><b>Wellness du jour</b><span>30 secondes pour dire comment tu te sens</span></div><div class="go">›</div></div>';
   }
   W.seances.forEach((s, i) => { h += card(s, i, W.echauffement); });
+  if (D.suivi) h += '<button class="ebtn alt" id="libre">＋ Séance hors programme (autre activité)</button>';
   $('#app').innerHTML = h;
-  bindTabs();
+  bindTabs(); setCountdown();
+  if ($('#libre')) $('#libre').onclick = openLibre;
   $('#pv').onclick = () => { wi--; render(); };
   $('#nx').onclick = () => { wi++; render(); };
   if ($('#wc')) $('#wc').onclick = openWellness;
@@ -560,7 +569,7 @@ function openMesure(M, w) {
     catch (e) { alert('Échec de l\'enregistrement. (' + e.message + ')'); $('#sv').disabled = false; $('#sv').textContent = 'Enregistrer'; }
   };
 }
-function tabsHtml() { return '<div class="tabs"><button data-t="sem" class="' + (VIEW === 'sem' ? 'on' : '') + '">Ma semaine</button><button data-t="mes" class="' + (VIEW === 'mes' ? 'on' : '') + '">Mes mesures</button></div>'; }
+function tabsHtml() { return '<div class="tabs"><button data-t="sem" class="' + (VIEW === 'sem' ? 'on' : '') + '">Ma semaine</button><button data-t="mes" class="' + (VIEW === 'mes' ? 'on' : '') + '">Mes mesures</button><button data-t="act" class="' + (VIEW === 'act' ? 'on' : '') + '">Activités</button></div>'; }
 function bindTabs() { document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { VIEW = b.dataset.t; render(); }); }
 function renderMes() {
   $('#hello').textContent = 'Salut ' + D.nom + ' 👋';
@@ -568,6 +577,7 @@ function renderMes() {
   $('#app').innerHTML = tabsHtml() + mesHtml(D.mesures || { types: [], histo: {} }, { coach: false, nom: '' });
   bindTabs();
   bindMes($('#app'), () => D.mesures || { types: [], histo: {} }, () => ({ coach: false, nom: '' }));
+  setCountdown();
 }
 
 function seanceDetail(s) {
@@ -789,7 +799,7 @@ function monitorHtml() {
     let h = '<div class="cc"><h3>Vue d\'ensemble · semaine du ' + esc(fmt(D.semaine)) + '</h3>';
     D.coaches.forEach(c => {
       const S = c.monitoring && c.monitoring.semaines || [], cur = S[S.length - 1] || {}, w7 = c.monitoring ? c.monitoring.wellness7 : null;
-      h += '<div class="li mrow" data-pick="' + esc(c.nom) + '"><span><b>' + esc(c.nom) + '</b><br><small>' + (c.suivi ? '🟢 suivi forme actif' : '⚪ suivi forme inactif') + '</small></span><span style="text-align:right">' + c.faites + '/' + c.prevues + ' séances' + (cur.charge ? '<br><small>charge ' + Math.round(cur.charge) + ' UA</small>' : '') + (c.suivi && w7 != null ? '<br><small>wellness ' + String(Math.round(w7 * 10) / 10).replace('.', ',') + '/25</small>' : '') + ' ›</span></div>';
+      h += '<div class="li mrow" data-pick="' + esc(c.nom) + '"><span><b>' + esc(c.nom) + '</b><br><small>' + (c.suivi ? '🟢 suivi forme actif' : '⚪ suivi forme inactif') + ((c.objectifs || [])[0] ? ' · 🎯 J-' + daysTo(c.objectifs[0].date) : '') + '</small></span><span style="text-align:right">' + c.faites + '/' + c.prevues + ' séances' + (cur.charge ? '<br><small>charge ' + Math.round(cur.charge) + ' UA</small>' : '') + (c.suivi && w7 != null ? '<br><small>wellness ' + String(Math.round(w7 * 10) / 10).replace('.', ',') + '/25</small>' : '') + ' ›</span></div>';
     });
     return h + '</div><div class="lg" style="text-align:center">Choisis un sportif pour voir son suivi détaillé.</div>';
   }
@@ -800,10 +810,306 @@ function monitorHtml() {
   if (c.suivi && c.wellness) h += '<div class="li"><span>Dernier wellness (' + esc(fmt(c.wellness.date)) + ')</span><span>' + esc(c.wellness.score) + '/25 · ' + esc(c.wellness.detail.join('-')) + '</span></div>';
   h += '</div>';
   h += '<div class="cc"><h3>Forme et charge</h3>' + (c.monitoring && c.monitoring.semaines && c.monitoring.semaines.length ? monitoringHtml(c.monitoring, c.suivi) : '<div class="li"><span>Pas encore de données.</span></div>') + '</div>';
+  h += '<div class="cc"><h3>🎯 Objectifs</h3>' + ((c.objectifs || []).length ? c.objectifs.map(o => '<div class="li"><span>' + objLine(o) + '</span></div>').join('') : '<div class="li"><span>Aucun objectif à venir.</span></div>') + '<button class="ebtn alt" id="objc">Gérer les objectifs</button></div>';
+  h += '<div class="cc"><h3>🏃 Activités importées</h3>' + actListHtml(c.activites || [], true) + '</div>';
   h += '<div class="cc"><h3>Mesures</h3><div class="mesbox" data-for="' + esc(c.nom) + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div></div>';
   return h;
 }
 
+
+// ===== Objectifs (décompte), séances hors programme, activités .fit/.gpx/.tcx =====
+const daysTo = iso => { const t = new Date(); t.setHours(12, 0, 0, 0); return Math.round((new Date(iso + 'T12:00:00') - t) / 864e5); };
+const OBJ_TYPES = ['Course', 'Trail', 'Triathlon', 'HYROX', 'Compétition', 'Test', 'Autre'];
+function setCountdown() {
+  let el = $('#cd');
+  if (!el) { el = document.createElement('div'); el.id = 'cd'; document.querySelector('header').appendChild(el); }
+  if (COACH || !D) { el.style.display = 'none'; return; }
+  const O = D.objectifs || [], o = O[0];
+  el.style.display = 'block';
+  el.innerHTML = o ? '<b>' + (daysTo(o.date) === 0 ? 'Jour J' : 'J-' + daysTo(o.date)) + '</b><span>' + esc(o.titre || o.type) + '</span>' : '<span class="add">🎯 Objectif</span>';
+  el.onclick = () => openObjectifs({ coach: false, nom: D.nom, list: O, done: l => { D.objectifs = l; setCountdown(); } });
+}
+function objLine(o) { const j = daysTo(o.date); return '<b>' + (j === 0 ? 'Jour J' : 'J-' + j) + '</b> · ' + esc(o.titre || o.type) + ' <small>(' + esc(o.type) + ', ' + esc(fmtY(o.date)) + ')</small>'; }
+function openObjectifs(ctx) {
+  const draw = () => {
+    let h = '<h2>🎯 Objectifs</h2><p>' + (ctx.coach ? esc(ctx.nom) + ' · ' : '') + 'Le prochain objectif s\'affiche en décompte en haut de l\'appli du sportif.</p>';
+    h += ctx.list.length ? ctx.list.map(o => '<div class="li"><span>' + objLine(o) + '</span><button class="xdel" data-od="' + o.ligne + '">✕</button></div>').join('') : '<div class="li"><span>Aucun objectif à venir.</span></div>';
+    h += '<label class="f">Nouvel objectif</label><input type="text" id="ob_t" maxlength="80" placeholder="ex. Semi-marathon de Toulon">';
+    h += '<div class="row2"><div><label class="f">Date</label><input type="date" id="ob_d" min="' + today_() + '"></div><div><label class="f">Type</label><select class="fs" id="ob_y">' + OBJ_TYPES.map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
+    h += '<div class="btns"><button class="btn ghost" id="ob_x">Fermer</button><button class="btn ok" id="ob_ok">Ajouter</button></div>';
+    sheet(h);
+    $('#ob_x').onclick = closeSheet;
+    const send = async (body, btn) => {
+      btn.disabled = true;
+      try {
+        const r = await call('POST', ctx.coach ? Object.assign({ action: 'objectifCoach', coach: COACH, nom: ctx.nom }, body) : Object.assign({ action: 'objectif', j: J }, body));
+        if (r.error) throw new Error(r.error); ctx.list = r.objectifs || []; ctx.done(ctx.list); draw();
+      } catch (e) { alert('Échec : ' + e.message); btn.disabled = false; }
+    };
+    $('#ob_ok').onclick = () => { if (!$('#ob_d').value) return alert('Choisis une date.'); send({ date: $('#ob_d').value, type: $('#ob_y').value, titre: $('#ob_t').value.trim() }, $('#ob_ok')); };
+    document.querySelectorAll('[data-od]').forEach(b => b.onclick = () => { if (confirm('Supprimer cet objectif ?')) send({ supprimer: true, ligne: +b.dataset.od }, b); });
+  };
+  draw();
+}
+
+const LIBRE_TYPES = ['Course', 'Vélo', 'Natation', 'Muscu', 'Sport collectif', 'Sport de combat', 'Randonnée', 'Autre'];
+function openLibre() {
+  let h = '<h2>Séance hors programme</h2><p>Une activité en plus de ton programme ? Note-la ici pour que ton coach suive ta charge.</p>';
+  h += '<div class="row2"><div><label class="f">Date</label><input type="date" id="lb_d" value="' + today_() + '" max="' + today_() + '"></div><div><label class="f">Type</label><select class="fs" id="lb_y">' + LIBRE_TYPES.map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
+  h += '<label class="f">Précision (facultatif)</label><input type="text" id="lb_t" maxlength="60" placeholder="ex. match de foot, sortie vélo">';
+  h += '<label class="f">Durée (minutes)</label><input type="number" id="lb_du" inputmode="numeric" min="1" max="900" placeholder="ex. 60">';
+  h += '<label class="f">Effort ressenti (RPE)</label>' + scale('lb_r', 10, 'r', 0) + '<div class="lg"><span>1 très facile</span><span>10 maximal</span></div>';
+  h += '<label class="f">Commentaire (facultatif)</label><textarea id="lb_c" maxlength="1000"></textarea>';
+  h += '<div class="btns"><button class="btn ghost" id="lb_x">Annuler</button><button class="btn ok" id="lb_ok">Enregistrer</button></div>';
+  sheet(h); bindScale('lb_r');
+  $('#lb_x').onclick = closeSheet;
+  $('#lb_ok').onclick = async () => {
+    const rpe = val('lb_r'), du = +$('#lb_du').value;
+    if (!du) return alert('Indique la durée.'); if (!rpe) return alert('Indique ton RPE (1 à 10).');
+    const b = $('#lb_ok'); b.disabled = true; b.textContent = '…';
+    try { const r = await call('POST', { action: 'seanceLibre', j: J, jour: $('#lb_d').value, type: $('#lb_y').value, titre: $('#lb_t').value.trim(), duree: du, rpe, commentaire: $('#lb_c').value.trim() }); if (r.error) throw new Error(r.error); sheet('<h2>Séance enregistrée</h2><div class="okmsg">✓ Merci ! Ton coach la verra dans ton suivi de charge.</div><div class="btns"><button class="btn ok" id="lb_f">Fermer</button></div>'); $('#lb_f').onclick = closeSheet; }
+    catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = 'Enregistrer'; }
+  };
+}
+
+// ---------- Lecture des fichiers ----------
+function parseFIT(buf) {
+  const dv = new DataView(buf), hs = dv.getUint8(0), dataSize = dv.getUint32(4, true), end = Math.min(hs + dataSize, buf.byteLength);
+  if (String.fromCharCode(dv.getUint8(8), dv.getUint8(9), dv.getUint8(10), dv.getUint8(11)) !== '.FIT') throw new Error('fichier .fit illisible');
+  const defs = {}, pts = []; let pos = hs, lastTs = 0, sport = '';
+  const rd = (p, size, base, le) => {
+    const bt = base & 0x1f;
+    if (bt === 0 || bt === 2 || bt === 10 || bt === 13) { const v = dv.getUint8(p); return v === 0xff && bt !== 13 ? null : v; }
+    if (bt === 1) { const v = dv.getInt8(p); return v === 0x7f ? null : v; }
+    if (bt === 3 && size >= 2) { const v = dv.getInt16(p, le); return v === 0x7fff ? null : v; }
+    if ((bt === 4 || bt === 11) && size >= 2) { const v = dv.getUint16(p, le); return v === 0xffff ? null : v; }
+    if (bt === 5 && size >= 4) { const v = dv.getInt32(p, le); return v === 0x7fffffff ? null : v; }
+    if ((bt === 6 || bt === 12) && size >= 4) { const v = dv.getUint32(p, le); return v === 0xffffffff ? null : v; }
+    return null;
+  };
+  while (pos < end) {
+    const h = dv.getUint8(pos++);
+    if (h & 0x80) { // en-tête compressé (timestamp)
+      const lt = (h >> 5) & 3, off = h & 0x1f, d = defs[lt]; if (!d) throw new Error('fichier .fit corrompu');
+      let ts = (lastTs & ~0x1f) + off; if (off < (lastTs & 0x1f)) ts += 0x20; lastTs = ts;
+      const rec = { 253: ts }; let p = pos; d.f.forEach(f => { rec[f.n] = rd(p, f.s, f.b, d.le); p += f.s; }); pos = p + d.dev;
+      if (d.g === 20) pts.push(rec);
+      continue;
+    }
+    const lt = h & 0x0f;
+    if (h & 0x40) { // définition
+      const le = dv.getUint8(pos + 1) === 0, g = dv.getUint16(pos + 2, le), nf = dv.getUint8(pos + 4); pos += 5;
+      const f = []; for (let i = 0; i < nf; i++) { f.push({ n: dv.getUint8(pos), s: dv.getUint8(pos + 1), b: dv.getUint8(pos + 2) }); pos += 3; }
+      let dev = 0; if (h & 0x20) { const nd = dv.getUint8(pos++); for (let i = 0; i < nd; i++) { dev += dv.getUint8(pos + 1); pos += 3; } }
+      defs[lt] = { g, le, f, dev };
+    } else {
+      const d = defs[lt]; if (!d) throw new Error('fichier .fit corrompu');
+      const rec = {}; let p = pos; d.f.forEach(f => { rec[f.n] = rd(p, f.s, f.b, d.le); p += f.s; }); pos = p + d.dev;
+      if (rec[253] != null) lastTs = rec[253];
+      if (d.g === 20) pts.push(rec);
+      else if ((d.g === 18 || d.g === 12) && rec[d.g === 18 ? 5 : 0] != null && !sport) sport = ({ 1: 'Course', 2: 'Vélo', 5: 'Natation', 11: 'Marche', 17: 'Randonnée' })[rec[d.g === 18 ? 5 : 0]] || 'Autre';
+    }
+  }
+  const SC = 180 / 2147483648;
+  return { sport, pts: pts.filter(r => r[253] != null).map(r => ({
+    t: (r[253] + 631065600) * 1000,
+    hr: r[3], cad: r[4], p: r[7],
+    d: r[5] != null ? r[5] / 100 : null,
+    v: r[73] != null ? r[73] / 1000 : (r[6] != null ? r[6] / 1000 : null),
+    alt: r[78] != null ? r[78] / 5 - 500 : (r[2] != null ? r[2] / 5 - 500 : null),
+    lat: r[0] != null ? r[0] * SC : null, lon: r[1] != null ? r[1] * SC : null
+  })) };
+}
+function parseXML(txt) {
+  const x = new DOMParser().parseFromString(txt, 'application/xml');
+  if (x.querySelector('parsererror')) throw new Error('fichier illisible');
+  const ln = (el, name) => { const e = [...el.getElementsByTagName('*')].find(n => n.localName === name); return e ? parseFloat(e.textContent) : null; };
+  const all = name => [...x.getElementsByTagName('*')].filter(n => n.localName === name);
+  let sport = '';
+  if (all('trkpt').length) {
+    const ty = all('type')[0]; if (ty) sport = /run|course/i.test(ty.textContent) ? 'Course' : /bik|cycl|vélo|ride/i.test(ty.textContent) ? 'Vélo' : '';
+    return { sport, pts: all('trkpt').map(p => ({ t: Date.parse((p.getElementsByTagName('time')[0] || {}).textContent), lat: +p.getAttribute('lat'), lon: +p.getAttribute('lon'), alt: ln(p, 'ele'), hr: ln(p, 'hr'), cad: ln(p, 'cad'), p: ln(p, 'power'), d: null, v: null })).filter(p => p.t) };
+  }
+  const act = all('Activity')[0]; if (act) sport = /run/i.test(act.getAttribute('Sport') || '') ? 'Course' : /bik/i.test(act.getAttribute('Sport') || '') ? 'Vélo' : '';
+  return { sport, pts: all('Trackpoint').map(p => { const hrEl = [...p.getElementsByTagName('*')].find(n => n.localName === 'HeartRateBpm'); const pos = [...p.getElementsByTagName('*')].find(n => n.localName === 'Position');
+    return { t: Date.parse((([...p.getElementsByTagName('*')].find(n => n.localName === 'Time')) || {}).textContent), alt: ln(p, 'AltitudeMeters'), d: ln(p, 'DistanceMeters'), hr: hrEl ? ln(hrEl, 'Value') : null, cad: ln(p, 'Cadence'), v: ln(p, 'Speed'), p: ln(p, 'Watts'), lat: pos ? ln(pos, 'LatitudeDegrees') : null, lon: pos ? ln(pos, 'LongitudeDegrees') : null }; }).filter(p => p.t) };
+}
+function hav(a, b) { const R = 6371000, r = Math.PI / 180, dLa = (b.lat - a.lat) * r, dLo = (b.lon - a.lon) * r; const s = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(s)); }
+// Points bruts -> séries compactes (≤ 700 points) + résumé
+function buildActivity(raw) {
+  const P = raw.pts.filter(p => isFinite(p.t)).sort((a, b) => a.t - b.t);
+  if (P.length < 10) throw new Error('pas assez de données dans le fichier');
+  // distance cumulée
+  let dist = 0; for (let i = 0; i < P.length; i++) {
+    if (P[i].d == null) { if (i && P[i].lat != null && P[i - 1].lat != null) dist += hav(P[i - 1], P[i]); P[i].d = dist; } else dist = P[i].d;
+  }
+  // vitesse si absente (fenêtre 10 s)
+  for (let i = 0; i < P.length; i++) if (P[i].v == null) { let j = i; while (j > 0 && P[i].t - P[j].t < 10000) j--; const dt = (P[i].t - P[j].t) / 1000; P[i].v = dt > 0 ? (P[i].d - P[j].d) / dt : 0; }
+  const t0 = P[0].t, dur = Math.round((P[P.length - 1].t - t0) / 1000);
+  const step = Math.max(1, Math.ceil(P.length / 700)), S = { t: [], hr: [], v: [], p: [], a: [], d: [], c: [] };
+  const avg = (arr, k) => { const v = arr.map(x => x[k]).filter(x => x != null && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  for (let i = 0; i < P.length; i += step) {
+    const B = P.slice(i, i + step);
+    S.t.push(Math.round((B[0].t - t0) / 1000)); const hr = avg(B, 'hr'), v = avg(B, 'v'), p = avg(B, 'p'), a = avg(B, 'alt'), c = avg(B, 'cad');
+    S.hr.push(hr == null ? null : Math.round(hr)); S.v.push(v == null ? null : Math.round(v * 36) / 10); S.p.push(p == null ? null : Math.round(p)); S.a.push(a == null ? null : Math.round(a * 10) / 10); S.d.push(Math.round(B[B.length - 1].d)); S.c.push(c == null ? null : Math.round(c));
+  }
+  ['hr', 'p', 'a', 'c'].forEach(k => { if (S[k].every(x => x == null)) delete S[k]; });
+  // D+ avec hystérésis de 2 m
+  let up = 0; if (S.a) { let ref = null; S.a.forEach(a => { if (a == null) return; if (ref == null) ref = a; else if (a - ref >= 2) { up += a - ref; ref = a; } else if (ref - a >= 2) ref = a; }); }
+  const hrs = P.map(p => p.hr).filter(x => x), pw = P.map(p => p.p).filter(x => x != null);
+  return { series: S, resume: { date: new Date(t0 - new Date(t0).getTimezoneOffset() * 6e4).toISOString().slice(0, 10), duree: dur, dist: Math.round(dist), dplus: Math.round(up), fcMoy: hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : '', fcMax: hrs.length ? Math.max(...hrs) : '', vMoy: dur ? Math.round(dist / dur * 36) / 10 : '', pMoy: pw.length ? Math.round(pw.reduce((a, b) => a + b, 0) / pw.length) : '' } };
+}
+
+// ---------- Repères et zones ----------
+function lastMes(M, name) { if (!M || !M.histo) return null; const k = Object.keys(M.histo).find(n => n.toLowerCase() === name.toLowerCase()); const H = k ? M.histo[k] : null; return H && H.length ? Number(H[H.length - 1].valeur) : null; }
+function reperes(M) {
+  const r = { fcmax: lastMes(M, 'FC max'), fcrepos: lastMes(M, 'FC repos'), vma: lastMes(M, 'VMA'), ftp: lastMes(M, 'FTP'), courses: [] };
+  [['5 km', 5], ['10 km', 10], ['Semi-marathon', 21.0975], ['Marathon', 42.195]].forEach(([n, km]) => { const s = lastMes(M, n); if (s) r.courses.push({ nom: n, kmh: km / (s / 3600) }); });
+  return r;
+}
+function zoneCfg(nom, type) { const Z = D.zones || []; return Z.find(z => z.type === type && z.nom === nom) || Z.find(z => z.type === type && !z.nom); }
+function zonePct(type, cfg, R, val) {
+  if (val == null) return null;
+  if (type === 'FC') { if (!R.fcmax) return null; if (cfg.methode === '%FCR' && R.fcrepos) return (val - R.fcrepos) / (R.fcmax - R.fcrepos) * 100; return val / R.fcmax * 100; }
+  if (type === 'Allure') return R.vma ? val / R.vma * 100 : null;
+  if (type === 'Puissance') return R.ftp ? val / R.ftp * 100 : null;
+  return null;
+}
+function zoneIdx(cfg, pct) { let k = 0; cfg.bornes.forEach((b, i) => { if (pct >= b) k = i; }); return k; }
+const paceTxt = kmh => { if (!kmh || kmh < 1) return '–'; const s = 3600 / kmh; return Math.floor(s / 60) + "'" + ('0' + Math.round(s % 60)).slice(-2) + '"'; };
+const durTxt = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + 'h' + ('0' + m).slice(-2) : m + ' min ' + ('0' + s % 60).slice(-2) + 's'; };
+// VAP (allure ajustée à la pente, modèle de Minetti)
+function vapSeries(S) {
+  if (!S.a) return null;
+  const C = i => 155.4 * i ** 5 - 30.4 * i ** 4 - 43.3 * i ** 3 + 46.3 * i ** 2 + 19.5 * i + 3.6;
+  return S.v.map((v, k) => {
+    if (v == null) return null;
+    let a = k, b = k; while (a > 0 && S.d[k] - S.d[a] < 25) a--; while (b < S.d.length - 1 && S.d[b] - S.d[k] < 25) b++;
+    const dd = S.d[b] - S.d[a]; if (dd < 10 || S.a[a] == null || S.a[b] == null) return v;
+    const g = Math.max(-0.4, Math.min(0.4, (S.a[b] - S.a[a]) / dd));
+    return Math.round(v * C(g) / 3.6 * 10) / 10;
+  });
+}
+
+// ---------- Liste, import, analyse ----------
+function actListHtml(list, coach) {
+  if (!list.length) return '<div class="li"><span>' + (coach ? 'Aucune activité importée.' : 'Aucune activité pour l\'instant. Exporte le fichier .fit ou .gpx de ta montre (Garmin Connect, Coros, Suunto, Polar, Strava…) puis importe-le ici.') + '</span></div>';
+  return list.map(a => '<div class="li act" data-act="' + a.ligne + '"><span><b>' + esc(a.titre || a.sport) + '</b><br><small>' + esc(fmtY(a.date)) + ' · ' + esc(a.sport) + ' · ' + durTxt(a.duree) + (a.dist ? ' · ' + (a.dist / 1000).toFixed(1).replace('.', ',') + ' km' : '') + (a.dplus ? ' · D+ ' + a.dplus + ' m' : '') + '</small></span><span>' + (a.fcMoy ? '❤️ ' + a.fcMoy : '') + ' ›</span></div>').join('');
+}
+function renderAct() {
+  $('#hello').textContent = 'Salut ' + D.nom + ' 👋';
+  $('#sub').textContent = 'Tes activités et leur analyse';
+  let h = tabsHtml() + '<div class="cc"><h3>Mes activités</h3><button class="addm" id="imp">＋ Importer un fichier (.fit, .gpx, .tcx)</button><input type="file" id="impf" accept=".fit,.gpx,.tcx" style="display:none">' + actListHtml(D.activites || [], false) + '</div>';
+  $('#app').innerHTML = h; bindTabs(); setCountdown();
+  $('#imp').onclick = () => $('#impf').click();
+  $('#impf').onchange = e => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
+  document.querySelectorAll('[data-act]').forEach(e => e.onclick = () => openActivite((D.activites || []).find(a => a.ligne === +e.dataset.act), { coach: false, nom: D.nom, M: D.mesures, back: renderAct }));
+}
+async function importFile(f) {
+  sheet('<h2>Lecture du fichier…</h2><p>' + esc(f.name) + '</p>');
+  let A;
+  try {
+    const raw = /\.fit$/i.test(f.name) ? parseFIT(await f.arrayBuffer()) : parseXML(await f.text());
+    A = buildActivity(raw); A.sport = raw.sport || 'Course';
+  } catch (e) { sheet('<h2>Fichier non reconnu</h2><p>' + esc(e.message) + '. Formats acceptés : .fit, .gpx, .tcx.</p><div class="btns"><button class="btn ok" id="ix">Fermer</button></div>'); $('#ix').onclick = closeSheet; return; }
+  const R = A.resume;
+  let h = '<h2>Nouvelle activité</h2><p>' + esc(fmtY(R.date)) + ' · ' + durTxt(R.duree) + (R.dist ? ' · ' + (R.dist / 1000).toFixed(2).replace('.', ',') + ' km' : '') + (R.fcMoy ? ' · FC moy ' + R.fcMoy : '') + '</p>';
+  h += '<div class="row2"><div><label class="f">Sport</label><select class="fs" id="ia_s">' + ['Course', 'Trail', 'Vélo', 'Natation', 'Marche', 'Randonnée', 'Autre'].map(x => '<option' + (x === A.sport ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div><div><label class="f">Date</label><input type="date" id="ia_d" value="' + R.date + '"></div></div>';
+  h += '<label class="f">Titre (facultatif)</label><input type="text" id="ia_t" maxlength="80" placeholder="ex. Sortie longue">';
+  h += '<div class="btns"><button class="btn ghost" id="ia_x">Annuler</button><button class="btn ok" id="ia_ok">Enregistrer</button></div>';
+  sheet(h);
+  $('#ia_x').onclick = closeSheet;
+  $('#ia_ok').onclick = async () => {
+    const b = $('#ia_ok'); b.disabled = true; b.textContent = '…';
+    const resume = Object.assign({}, R, { sport: $('#ia_s').value, date: $('#ia_d').value || R.date, titre: $('#ia_t').value.trim() });
+    let data = JSON.stringify(A.series);
+    if (data.length > 48000) { const S = A.series, k = Math.ceil(data.length / 46000); Object.keys(S).forEach(x => S[x] = S[x].filter((_, i) => i % k === 0)); data = JSON.stringify(S); }
+    try { const r = await call('POST', { action: 'actSave', j: J, resume, data, fichier: f.name }); if (r.error) throw new Error(r.error); D.activites = r.activites; closeSheet(); renderAct(); const a = D.activites.find(x => x.date === resume.date && x.duree === resume.duree) || D.activites[0]; if (a) openActivite(a, { coach: false, nom: D.nom, M: D.mesures, back: renderAct }, data); }
+    catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = 'Enregistrer'; }
+  };
+}
+async function openActivite(a, ctx, preData) {
+  if (!a) return;
+  $('#app').innerHTML = '<div class="empty">Chargement de l\'activité…</div>'; window.scrollTo(0, 0);
+  let S;
+  try {
+    let data = preData;
+    if (!data) { const r = await call('POST', ctx.coach ? { action: 'actGetCoach', coach: COACH, nom: ctx.nom, ligne: a.ligne } : { action: 'actGet', j: J, ligne: a.ligne }); if (r.error) throw new Error(r.error); data = r.data; }
+    S = JSON.parse(data);
+  } catch (e) { $('#app').innerHTML = '<div class="err">Impossible d\'ouvrir l\'activité : ' + esc(e.message) + '</div><button class="ebtn" id="ab">‹ Retour</button>'; $('#ab').onclick = ctx.back; return; }
+  const R = reperes(ctx.M), run = /course|trail|marche|rando/i.test(a.sport), vap = run ? vapSeries(S) : null;
+  const n = S.t.length, dt = S.t.map((t, i) => i < n - 1 ? S.t[i + 1] - t : 0);
+  const sm = (arr, w) => arr.map((_, i) => { let s = 0, c = 0; for (let k = Math.max(0, i - w); k <= Math.min(arr.length - 1, i + w); k++) if (arr[k] != null) { s += arr[k]; c++; } return c ? s / c : null; });
+  const vS = sm(S.v, 2), vapS = vap ? sm(vap, 2) : null;
+  const vapMoy = vap ? (() => { let s = 0, T = 0; vap.forEach((v, i) => { if (v != null) { s += v * dt[i]; T += dt[i]; } }); return T ? s / T : null; })() : null;
+  let h = '<button class="ebtn alt" id="ab" style="margin:0 0 8px">‹ Retour</button>';
+  h += '<div class="cc"><h3>' + esc(a.titre || a.sport) + '<span class="pill">' + esc(a.sport) + '</span></h3><div class="lg">' + esc(fmtY(a.date)) + (ctx.coach ? ' · ' + esc(ctx.nom) : '') + '</div>';
+  const K = [['Durée', durTxt(a.duree)], ['Distance', a.dist ? (a.dist / 1000).toFixed(2).replace('.', ',') + ' km' : '–'], [run ? 'Allure moy' : 'Vitesse moy', run ? paceTxt(a.vMoy) + '/km' : String(a.vMoy).replace('.', ',') + ' km/h']];
+  if (vapMoy) K.push(['VAP moy', paceTxt(vapMoy) + '/km']);
+  K.push(['D+', a.dplus ? a.dplus + ' m' : '–']); if (a.fcMoy) K.push(['FC moy / max', a.fcMoy + ' / ' + a.fcMax]); if (a.pMoy) K.push(['Puissance moy', a.pMoy + ' W']);
+  h += '<div class="fk" style="margin-top:8px">' + K.map(k => '<div><small>' + k[0] + '</small><b>' + esc(k[1]) + '</b></div>').join('') + '</div>';
+  h += '<div class="ainfo" id="ainfo">Touche ou survole un graphique pour voir toutes les valeurs au même instant.</div></div>';
+  const charts = [];
+  if (S.hr) charts.push({ k: 'hr', t: 'Fréquence cardiaque (bpm)', s: [{ v: S.hr, c: '#c0261f' }], f: v => Math.round(v) });
+  charts.push({ k: 'v', t: run ? 'Allure (min/km)' + (vap ? ' · VAP en pointillé' : '') : 'Vitesse (km/h)', s: [{ v: vS, c: '#111' }].concat(vapS ? [{ v: vapS, c: '#2a7', dash: 1 }] : []), f: v => run ? paceTxt(v) : (Math.round(v * 10) / 10 + ''), refs: run ? R.courses.concat(R.vma ? [{ nom: 'VMA', kmh: R.vma }] : []) : [] });
+  if (S.p) charts.push({ k: 'p', t: 'Puissance (W)', s: [{ v: sm(S.p, 1), c: '#6a3fb5' }], f: v => Math.round(v) });
+  if (S.c) charts.push({ k: 'c', t: run ? 'Cadence (pas/min)' : 'Cadence (rpm)', s: [{ v: S.c.map(c => c == null ? null : (run && c < 120 ? c * 2 : c)), c: '#888' }], f: v => Math.round(v) });
+  if (S.a) charts.push({ k: 'a', t: 'Altitude (m)', s: [{ v: S.a, c: '#8a6d3b', fill: 1 }], f: v => Math.round(v) });
+  const W = 600, H = 120, X = i => S.t[n - 1] ? S.t[i] / S.t[n - 1] * W : 0;
+  charts.forEach(ch => {
+    const all = ch.s.flatMap(s => s.v).filter(v => v != null).concat((ch.refs || []).map(r => r.kmh));
+    let lo = Math.min(...all), hi = Math.max(...all); if (ch.k === 'v') { const q = all.slice().sort((a, b) => a - b); lo = q[Math.floor(q.length * .02)] * .9; hi = Math.max(q[Math.floor(q.length * .98)] * 1.05, ...(ch.refs || []).map(r => r.kmh * 1.03)); }
+    if (hi - lo < 1) hi = lo + 1; ch.lo = lo; ch.hi = hi;
+    const Y = v => H - 6 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (H - 12);
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" class="asvg" data-k="' + ch.k + '">';
+    (ch.refs || []).forEach(r => { svg += '<line x1="0" x2="' + W + '" y1="' + Y(r.kmh) + '" y2="' + Y(r.kmh) + '" stroke="#e69a19" stroke-dasharray="4 4" stroke-width="1" vector-effect="non-scaling-stroke"/>'; });
+    ch.s.forEach(s => {
+      let d = '', pen = false; s.v.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; });
+      if (s.fill) svg += '<path d="' + d + ' L' + W + ' ' + H + ' L0 ' + H + 'Z" fill="' + s.c + '" opacity=".15"/>';
+      svg += '<path d="' + d + '" fill="none" stroke="' + s.c + '" stroke-width="1.6" ' + (s.dash ? 'stroke-dasharray="5 3" ' : '') + 'vector-effect="non-scaling-stroke"/>';
+    });
+    svg += '<line class="cur" x1="-10" x2="-10" y1="0" y2="' + H + '" stroke="#111" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>';
+    h += '<div class="ch achart"><h4>' + ch.t + '<span class="rng">' + ch.f(ch.k === 'v' && run ? hi : lo) + ' – ' + ch.f(ch.k === 'v' && run ? lo : hi) + '</span></h4>' + svg + ((ch.refs || []).length ? '<div class="lgd">' + ch.refs.map(r => '<span><s style="background:#e69a19"></s>' + esc(r.nom) + ' ' + paceTxt(r.kmh) + '</span>').join('') + '</div>' : '') + '</div>';
+  });
+  // zones
+  const zoneBlock = (type, vals, label) => {
+    const cfg = zoneCfg(ctx.nom, type); if (!cfg || !vals) return '';
+    const tot = new Array(cfg.bornes.length).fill(0); let ok = 0;
+    vals.forEach((v, i) => { const p = zonePct(type, cfg, R, v); if (p == null) return; tot[zoneIdx(cfg, p)] += dt[i]; ok += dt[i]; });
+    if (!ok) return '<div class="cc"><h3>' + label + '</h3><div class="lg">' + (type === 'FC' ? 'Renseigne la mesure « FC max » (et « FC repos » pour le calcul en %FCR)' : type === 'Allure' ? 'Renseigne la mesure « VMA »' : 'Renseigne la mesure « FTP »') + ' pour voir le temps passé dans chaque zone.</div></div>';
+    const ref = type === 'FC' ? (cfg.methode === '%FCR' && R.fcrepos ? 'FC max ' + R.fcmax + ', FC repos ' + R.fcrepos : 'FC max ' + R.fcmax) : type === 'Allure' ? 'VMA ' + String(R.vma).replace('.', ',') + ' km/h' : 'FTP ' + R.ftp + ' W';
+    const lim = i => { const a = cfg.bornes[i], b = cfg.bornes[i + 1]; const conv = pc => type === 'FC' ? Math.round(cfg.methode === '%FCR' && R.fcrepos ? R.fcrepos + pc / 100 * (R.fcmax - R.fcrepos) : pc / 100 * R.fcmax) + '' : type === 'Allure' ? paceTxt(pc / 100 * R.vma) : Math.round(pc / 100 * R.ftp) + ' W'; return (b == null ? '> ' + conv(a) : (a ? conv(a) + ' – ' : '< ') + conv(b)); };
+    return '<div class="cc"><h3>' + label + '<span class="pill">' + esc(cfg.methode) + '</span></h3><div class="lg">' + esc(ref) + '</div>' + tot.map((s, i) => '<div class="zrow"><span class="zn">' + esc(cfg.noms[i] || 'Z' + (i + 1)) + '<small>' + esc(lim(i)) + '</small></span><span class="zb"><i style="width:' + Math.round(100 * s / ok) + '%;background:hsl(' + (120 - i * 120 / Math.max(1, tot.length - 1)) + ',55%,45%)"></i></span><span class="zv">' + Math.round(100 * s / ok) + ' % · ' + durTxt(s) + '</span></div>').join('') + '</div>';
+  };
+  h += zoneBlock('FC', S.hr, 'Temps par zone de FC');
+  if (run) h += zoneBlock('Allure', vS, 'Temps par zone d\'allure (VMA)');
+  if (S.p) h += zoneBlock('Puissance', S.p, 'Temps par zone de puissance');
+  if (run && R.courses.length) h += '<div class="cc"><h3>Repères de course</h3>' + R.courses.map(c => '<div class="li"><span>' + esc(c.nom) + '</span><span>' + paceTxt(c.kmh) + '/km · ' + (Math.round(c.kmh * 10) / 10 + '').replace('.', ',') + ' km/h</span></div>').join('') + (R.vma ? '<div class="li"><span>VMA</span><span>' + paceTxt(R.vma) + '/km · ' + String(R.vma).replace('.', ',') + ' km/h</span></div>' : '') + '</div>';
+  h += '<button class="btn ghost" id="adel" style="margin-top:6px;color:#a12;width:100%">Supprimer cette activité</button>';
+  $('#app').innerHTML = h;
+  $('#ab').onclick = ctx.back;
+  const info = $('#ainfo'), curs = [...document.querySelectorAll('.asvg .cur')];
+  const show = i => {
+    const x = X(i); curs.forEach(c => { c.setAttribute('x1', x); c.setAttribute('x2', x); });
+    const parts = ['⏱ ' + durTxt(S.t[i]), '📍 ' + (S.d[i] / 1000).toFixed(2).replace('.', ',') + ' km'];
+    if (S.hr && S.hr[i] != null) { const cfg = zoneCfg(ctx.nom, 'FC'), p = cfg ? zonePct('FC', cfg, R, S.hr[i]) : null; parts.push('❤️ ' + S.hr[i] + ' bpm' + (p != null ? ' (' + (cfg.noms[zoneIdx(cfg, p)] || '').split(' ')[0] + ')' : '')); }
+    if (vS[i] != null) parts.push(run ? '🏃 ' + paceTxt(vS[i]) + '/km' : '🚴 ' + (Math.round(vS[i] * 10) / 10 + '').replace('.', ',') + ' km/h');
+    if (vapS && vapS[i] != null) parts.push('VAP ' + paceTxt(vapS[i]) + '/km');
+    if (S.p && S.p[i] != null) parts.push('⚡ ' + S.p[i] + ' W');
+    if (S.c && S.c[i] != null) parts.push('👟 ' + (run && S.c[i] < 120 ? S.c[i] * 2 : S.c[i]));
+    if (S.a && S.a[i] != null) parts.push('⛰ ' + Math.round(S.a[i]) + ' m');
+    info.innerHTML = parts.map(p => '<span>' + esc(p) + '</span>').join('');
+  };
+  document.querySelectorAll('.asvg').forEach(svg => {
+    const mv = e => { const r = svg.getBoundingClientRect(), cx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left, tt = Math.max(0, Math.min(1, cx / r.width)) * S.t[n - 1]; let i = 0; while (i < n - 1 && S.t[i + 1] <= tt) i++; show(i); };
+    svg.addEventListener('mousemove', mv); svg.addEventListener('touchstart', mv, { passive: true }); svg.addEventListener('touchmove', mv, { passive: true }); svg.addEventListener('click', mv);
+  });
+  $('#adel').onclick = async () => {
+    if (!confirm('Supprimer définitivement cette activité ?')) return;
+    try { const r = await call('POST', ctx.coach ? { action: 'actDelCoach', coach: COACH, nom: ctx.nom, ligne: a.ligne } : { action: 'actDel', j: J, ligne: a.ligne }); if (r.error) throw new Error(r.error); if (ctx.coach) { const c = D.coaches.find(x => x.nom === ctx.nom); if (c) c.activites = r.activites; } else D.activites = r.activites; ctx.back(); }
+    catch (e) { alert('Échec : ' + e.message); }
+  };
+}
 
 function renderCoach() {
   $('#hello').textContent = 'Espace coach';
@@ -819,6 +1125,8 @@ function renderCoach() {
     $('#sub').textContent = 'Suivi de forme, charge et mesures';
     $('#app').innerHTML = ctabs + filtHtml(true) + monitorHtml(); bindCt(); bindFilt();
     document.querySelectorAll('[data-pick]').forEach(e => e.onclick = () => { setFilt(e.dataset.pick); renderCoach(); window.scrollTo(0, 0); });
+    if ($('#objc')) $('#objc').onclick = () => { const c = D.coaches.find(x => x.nom === FILT); openObjectifs({ coach: true, nom: c.nom, list: c.objectifs || [], done: l => { c.objectifs = l; renderCoach(); } }); };
+    document.querySelectorAll('[data-act]').forEach(e => e.onclick = () => { const c = D.coaches.find(x => x.nom === FILT); openActivite((c.activites || []).find(a => a.ligne === +e.dataset.act), { coach: true, nom: c.nom, M: cm(c.nom), back: () => renderCoach() }); });
     document.querySelectorAll('.mesbox').forEach(box => bindMes(box, cm, nom => ({ coach: true, nom: nom })));
     if ($('#suivi_t')) $('#suivi_t').onclick = async () => {
       const c = D.coaches.find(x => x.nom === FILT), on = !c.suivi;
@@ -836,6 +1144,7 @@ function renderCoach() {
     const ok = c.prevues && c.faites === c.prevues;
     h += '<div class="cc"><h3>' + esc(c.nom) + '<span class="pill ' + (ok ? 'g' : (c.prevues ? 'o' : '')) + '">' + c.faites + '/' + c.prevues + ' séances</span></h3>';
     { const P = payInfo(c.paiement); h += P ? '<div class="cpay ' + P.cls + '"><span>💳 ' + [P.montant, P.date ? 'échéance ' + P.date : (c.paiement.dernier ? 'payé le ' + fmtY(c.paiement.dernier) : '')].filter(Boolean).map(esc).join(' · ') + (P.jours !== null && P.jours < 0 ? ' · <b>en retard (' + (-P.jours) + ' j)</b>' : (P.cls === 'soon' ? ' · <b>bientôt</b>' : '')) + (c.paiement.periodicite ? ' <small>(' + esc(c.paiement.periodicite.toLowerCase()) + ')</small>' : '') + '</span><button class="payset" data-payset="' + esc(c.nom) + '" title="Modifier">✏️</button>' + (P.date ? '<button class="paybtn" data-paye="' + esc(c.nom) + '">✓ Payé</button>' : '') + '</div>' : '<div class="cpay"><span style="color:var(--mut)">💳 Aucun paiement renseigné</span><button class="paybtn" data-payset="' + esc(c.nom) + '">＋ Paiement</button></div>'; }
+    if ((c.objectifs || [])[0]) h += '<div class="cobj">🎯 ' + objLine(c.objectifs[0]) + '</div>';
     if (c.note) h += '<div class="cnote">📝 <b>Note de la semaine :</b> ' + esc(c.note) + '</div>';
     c.seances.forEach((s, k) => {
       const key = 'sea:' + c.nom + ':' + s.label, o = OPEN[key];
