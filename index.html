@@ -1174,7 +1174,7 @@ const TABLES = [
 ];
 function reglagesHtml() {
   if (TBL) return tableHtml();
-  let h = '<div class="cc"><h3>👤 Coachés</h3><div class="li"><span>Ajoute un sportif : son lien personnel est créé tout de suite.</span></div><button class="ebtn" id="cadd">＋ Nouveau coaché</button></div>';
+  let h = '<div class="cc"><h3>👤 Coachés</h3>' + D.coaches.concat(D.inactifs || []).map(c => '<div class="li zl" data-ced="' + esc(c.nom) + '"><span>' + esc(c.nom) + (c.actif === false || (D.inactifs || []).includes(c) ? ' <small>(inactif)</small>' : '') + '</span><span class="sv">✏️</span></div>').join('') + '<button class="ebtn" id="cadd">＋ Nouveau coaché</button></div>';
   h += '<div class="cc"><h3>❤️ Zones d\'entraînement</h3>';
   (D.zones || []).forEach((z, k) => {
     h += '<div class="li zl" data-zk="' + k + '"><span><b>' + esc(z.type) + '</b> · ' + esc(z.methode) + ' · ' + (z.nom ? esc(z.nom) : 'tous les coachés') + '<br><small>' + z.noms.map((n, i) => esc(n) + ' ≥ ' + (z.bornes[i] != null ? z.bornes[i] : '?') + ' %').join(' · ') + '</small></span><span class="sv">✏️</span></div>';
@@ -1187,6 +1187,7 @@ function reglagesHtml() {
 function bindReglages() {
   if (TBL) return bindTable();
   $('#cadd').onclick = openCoachAdd;
+  document.querySelectorAll('[data-ced]').forEach(e => e.onclick = () => openCoachEdit(e.dataset.ced));
   $('#zadd').onclick = () => openZone(-1);
   document.querySelectorAll('[data-zk]').forEach(e => e.onclick = () => openZone(+e.dataset.zk));
   document.querySelectorAll('[data-tbl]').forEach(e => e.onclick = () => loadTable(e.dataset.tbl));
@@ -1208,6 +1209,33 @@ function openCoachAdd() {
       $('#ca_c').onclick = () => { $('#ca_l').select(); try { navigator.clipboard.writeText(r.lien); } catch (e) { document.execCommand('copy'); } $('#ca_c').textContent = '✓ Copié'; };
       $('#ca_f').onclick = () => { closeSheet(); load(); };
     } catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = 'Créer'; }
+  };
+}
+async function openCoachEdit(nom) {
+  sheet('<h2>' + esc(nom) + '</h2><p>Chargement…</p>');
+  let c;
+  try { c = await call('POST', { action: 'coachGet', coach: COACH, nom }); if (c.error) throw new Error(c.error); }
+  catch (e) { closeSheet(); return alert('Échec : ' + e.message); }
+  let h = '<h2>Modifier le coaché</h2>';
+  h += '<label class="f">Nom affiché</label><input type="text" id="ce_n" maxlength="60" value="' + esc(c.nom) + '">';
+  h += '<p style="font-size:12px;color:var(--mut)">Le nom est aussi changé dans tout son historique (programme, RPE, mesures, paiements…). Son lien reste le même.</p>';
+  h += '<label class="f">Prénom</label><input type="text" id="ce_p" maxlength="40" value="' + esc(c.prenom) + '">';
+  h += '<label class="f">Notes</label><textarea id="ce_no" maxlength="3000">' + esc(c.notes) + '</textarea>';
+  h += '<label class="f">Lien personnel</label><input type="text" id="ce_l" readonly value="' + esc(c.lien) + '">';
+  h += '<div class="btns"><button class="btn ghost" id="ce_c">Copier le lien</button><button class="btn ghost" id="ce_x">Annuler</button><button class="btn ok" id="ce_ok">Enregistrer</button></div>';
+  sheet(h);
+  $('#ce_x').onclick = closeSheet;
+  $('#ce_c').onclick = () => { $('#ce_l').select(); try { navigator.clipboard.writeText(c.lien); } catch (e) { document.execCommand('copy'); } $('#ce_c').textContent = '✓ Copié'; };
+  $('#ce_ok').onclick = async () => {
+    const nv = $('#ce_n').value.trim(); if (!nv) return alert('Indique le nom.');
+    if (nv !== c.nom && !confirm('Renommer « ' + c.nom + ' » en « ' + nv + ' » partout ?')) return;
+    const b = $('#ce_ok'); b.disabled = true; b.textContent = '…';
+    try {
+      const r = await call('POST', { action: 'coachEdit', coach: COACH, nom: c.nom, nouveau: nv, prenom: $('#ce_p').value.trim(), notes: $('#ce_no').value.trim() });
+      if (r.error) throw new Error(r.error === 'existe' ? 'ce nom existe déjà' : r.error);
+      if (FILT === c.nom) setFilt(nv);
+      closeSheet(); load();
+    } catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = 'Enregistrer'; }
   };
 }
 function openZone(k) {
