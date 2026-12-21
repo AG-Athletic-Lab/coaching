@@ -170,6 +170,7 @@ textarea{min-height:84px;resize:vertical}
 .tabs{display:flex;gap:6px;background:var(--card);border-radius:16px;padding:5px;margin-bottom:10px;box-shadow:0 4px 18px rgba(0,0,0,.10)}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs button{flex:1 0 auto;white-space:nowrap;border:0;background:transparent;border-radius:12px;padding:10px 8px;font-size:14px;font-weight:800;color:var(--mut)}
 .tabs button.on{background:#111;color:#fff}
+.cprog{font-size:13px;font-weight:700;margin:6px 0 2px}
 .cmprow{display:grid;grid-template-columns:92px 1fr auto;gap:8px;align-items:center;font-size:13px;padding:7px 0;border-top:1px solid var(--line)}.cmprow small{display:block;color:var(--mut);font-size:11px}.cmpg{color:#0c6b48;font-weight:800;font-size:12px}.cmpr{color:#b8470f;font-weight:800;font-size:12px}.cmpz{color:var(--mut);font-size:12px}
 .cmpev{display:grid;grid-template-columns:60px 1fr 120px;gap:8px;align-items:center;font-size:12px;margin:4px 0}.cmpev i{display:block;height:10px;border-radius:5px;background:#bbb}.cmpev.now i{background:#111}.cmpev.now b{color:#111}.cmpev b{text-align:right;font-weight:700;color:#555}
 .ccyc{cursor:pointer;margin:8px 0}.ccyc small{opacity:.7;font-weight:400}
@@ -266,7 +267,7 @@ async function load() {
   const cacheKey = 'agl_cache_' + (J || COACH);
   try { const c = localStorage.getItem(cacheKey); if (c && !D && !COACH) { D = JSON.parse(c); pickWeek(); render(); } } catch (e) {}
   try {
-    const d = await call('GET', COACH ? { coach: COACH, semaine: params.get('semaine') || '' } : { j: J });
+    const d = await call('GET', COACH ? { coach: COACH, semaine: params.get('semaine') || '' } : Object.assign({ j: J }, params.get('q') ? { q: 1 } : {}));
     if (d.error) { $('#app').innerHTML = '<div class="err">' + (d.error === 'lien_invalide' ? 'Lien invalide. Demande ton lien à ton coach.' : d.error === 'inactif' ? 'Ton suivi est en pause pour le moment. Contacte ton coach pour le reprendre.' : 'Erreur : ' + esc(d.error)) + '</div>'; return; }
     const first = !D;
     D = d;
@@ -288,6 +289,7 @@ function pickWeek(first) {
 }
 
 function render() {
+  if (params.get('q') && !QDONE && D.questions && D.questions.length) { renderQuest(); return; }
   if (VIEW === 'mes') { renderMes(); return; }
   if (VIEW === 'act') { renderAct(); return; }
   $('#hello').textContent = 'Salut ' + D.nom + ' 👋';
@@ -790,7 +792,8 @@ const PERS = ['Mensuelle', 'Trimestrielle', 'Annuelle', 'Ponctuelle'];
 const today_ = () => { const d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
 function openPayEdit(c) {
   const p = c.paiement || {};
-  let h = '<h2>Paiement</h2><p>' + esc(c.nom) + '</p>';
+  let h = '<h2>Programme et paiement</h2><p>' + esc(c.nom) + '</p>';
+  h += '<label class="f">Nom du programme</label><input type="text" id="pe_n" list="pe_nl" maxlength="120" value="' + esc(c.programme || '') + '" placeholder="ex. Suivi muscu + course à pied"><datalist id="pe_nl">' + [...new Set(D.coaches.concat(D.inactifs || []).map(x => x.programme).filter(Boolean))].map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>';
   h += '<label class="f">Montant du programme (€)</label><input type="text" inputmode="decimal" id="pe_m" value="' + esc(p.montant === '' || p.montant == null ? '' : String(p.montant).replace('.', ',')) + '" placeholder="ex. 150">';
   h += '<label class="f">Prochaine échéance</label><input type="date" id="pe_e" value="' + esc(p.echeance || '') + '">';
   h += '<label class="f">Périodicité</label><select class="fs" id="pe_p">' + PERS.map(x => '<option' + (x === (p.periodicite || 'Mensuelle') ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>';
@@ -799,7 +802,11 @@ function openPayEdit(c) {
   $('#pe_x').onclick = closeSheet;
   $('#pe_ok').onclick = async () => {
     const b = $('#pe_ok'); b.disabled = true; b.textContent = '…';
-    try { const r = await call('POST', { action: 'payEdit', coach: COACH, nom: c.nom, montant: $('#pe_m').value, echeance: $('#pe_e').value, periodicite: $('#pe_p').value }); if (r.error) throw new Error(r.error); c.paiement = r.paiement; closeSheet(); renderCoach(); }
+    try {
+      const pn = $('#pe_n').value.trim();
+      if (pn !== (c.programme || '')) { const q = await call('POST', { action: 'progSet', coach: COACH, nom: c.nom, programme: pn }); if (q.error) throw new Error(q.error); c.programme = pn; }
+      const r = await call('POST', { action: 'payEdit', coach: COACH, nom: c.nom, montant: $('#pe_m').value, echeance: $('#pe_e').value, periodicite: $('#pe_p').value }); if (r.error) throw new Error(r.error); c.paiement = r.paiement; closeSheet(); renderCoach();
+    }
     catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = 'Enregistrer'; }
   };
 }
@@ -1262,6 +1269,77 @@ async function openActivite(a, ctx, preData) {
   };
 }
 
+// ===== Fiche privée du coaché (visible seulement dans l'Espace coach) et questionnaire d'accueil =====
+const FICHE_F = [['naissance', 'Date de naissance', 'date'], ['niveau', 'Niveau sportif', 'long'], ['objectifs', 'Objectifs', 'long'], ['antecedents', 'Antécédents médicaux', 'long'], ['blessures', 'Blessures', 'long'], ['forts', 'Points forts', 'long'], ['faibles', 'Points faibles', 'long'], ['strava', 'Strava (lien)', 'texte'], ['instagram', 'Instagram', 'texte'], ['liens', 'Autres liens', 'texte'], ['notes', 'Notes privées', 'long']];
+const ageOf = s => { const iso = frIso(s); if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null; const b = new Date(iso + 'T12:00:00'), t = new Date(); let a = t.getFullYear() - b.getFullYear(); if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) a--; return a >= 0 && a < 120 ? a : null; };
+const linkOf = v => { v = String(v || '').trim(); if (!v) return ''; if (/^https?:\/\//i.test(v)) return v; if (/^@?[\w.]+$/.test(v)) return 'https://www.instagram.com/' + v.replace(/^@/, ''); return ''; };
+async function openFiche(nom) {
+  sheet('<h2>🔒 ' + esc(nom) + '</h2><p>Chargement…</p>');
+  let P;
+  try { P = await call('POST', { action: 'profilGet', coach: COACH, nom }); if (P.error) throw new Error(P.error); }
+  catch (e) { closeSheet(); return alert('Échec : ' + e.message); }
+  const f = P.fiche || {}, age = ageOf(f.naissance);
+  let h = '<h2>🔒 Fiche de ' + esc(nom) + '</h2><p>Visible seulement par toi.' + (age != null ? ' <b>' + age + ' ans</b>.' : '') + '</p>';
+  const soc = [['Strava', f.strava], ['Instagram', f.instagram && (linkOf(f.instagram) || '')], ['Lien', f.liens && linkOf(f.liens)]].filter(x => x[1] && linkOf(x[1]));
+  if (soc.length) h += '<div class="duo">' + soc.map(x => '<a class="ebtn alt" style="text-align:center;text-decoration:none" href="' + esc(linkOf(x[1])) + '" target="_blank" rel="noopener">↗ ' + x[0] + '</a>').join('') + '</div>';
+  FICHE_F.forEach(([k, lab, t]) => {
+    const v = k === 'naissance' ? frIso(f[k] || '') : (f[k] || '');
+    h += '<label class="f">' + lab + '</label>' + (t === 'long' ? '<textarea id="fi_' + k + '" maxlength="5000">' + esc(v) + '</textarea>' : '<input type="' + (t === 'date' ? 'date' : 'text') + '" id="fi_' + k + '" value="' + esc(v) + '">');
+  });
+  const R = P.reponses || [];
+  h += '<label class="f">📋 Questionnaire d\'accueil</label>';
+  if (R.length) {
+    const byDate = {}; R.forEach(r => (byDate[r.date] = byDate[r.date] || []).push(r));
+    h += Object.keys(byDate).sort().reverse().map(d => '<details class="warm"' + '><summary>Réponses du ' + esc(fmtY(d)) + '</summary>' + byDate[d].map(r => '<div class="wl"><b>' + esc(r.q) + '</b><small style="font-style:normal;white-space:pre-wrap;color:var(--ink)">' + esc(r.r) + '</small></div>').join('') + '</details>').join('');
+    h += '<div class="lg">Les réponses remplissent automatiquement les cases vides de la fiche.</div>';
+  } else h += '<div class="lg">Pas encore de réponse.</div>';
+  h += '<button class="ebtn alt" id="fi_q">📋 Envoyer le questionnaire</button>';
+  h += '<div class="btns"><button class="btn ghost" id="fi_x">Fermer</button><button class="btn ok" id="fi_ok">Enregistrer</button></div>';
+  sheet(h);
+  $('#fi_x').onclick = closeSheet;
+  $('#fi_q').onclick = () => sendQuest(nom, P.lien);
+  $('#fi_ok').onclick = async () => {
+    const b = $('#fi_ok'); b.disabled = true; b.textContent = '…';
+    const fiche = {}; FICHE_F.forEach(([k]) => { fiche[k] = $('#fi_' + k).value.trim(); });
+    try { const r = await call('POST', { action: 'profilSet', coach: COACH, nom, fiche }); if (r.error) throw new Error(r.error); const c = D.coaches.concat(D.inactifs || []).find(x => x.nom === nom); if (c) c.naissance = fiche.naissance; closeSheet(); renderCoach(); }
+    catch (e) { alert('Échec : ' + e.message); b.disabled = false; b.textContent = 'Enregistrer'; }
+  };
+}
+function sendQuest(nom, lien) {
+  if (!lien) return alert('Lien du coaché introuvable.');
+  const url = lien + (lien.includes('?') ? '&' : '?') + 'q=1';
+  const msg = 'Salut ! Pour bien démarrer ton suivi, prends 5 minutes pour remplir ce questionnaire : ' + url;
+  sheet('<h2>📋 Questionnaire d\'accueil</h2><p>Envoie ce lien à ' + esc(nom) + '. Il ouvre son appli directement sur le questionnaire. Les questions se règlent dans Réglages › Questions d\'accueil.</p><input type="text" id="qs_l" readonly value="' + esc(url) + '"><div class="btns"><button class="btn ghost" id="qs_c">Copier le lien</button><a class="btn ok" style="text-align:center;text-decoration:none" href="https://wa.me/?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener">WhatsApp</a></div><div class="btns"><button class="btn ghost" id="qs_x">Fermer</button></div>');
+  $('#qs_c').onclick = async () => { await copyTxt(url); $('#qs_c').textContent = '✓ Copié'; };
+  $('#qs_x').onclick = closeSheet;
+}
+// Côté coaché : lien ?q=1
+let QDONE = false;
+function renderQuest() {
+  const Q = D.questions || [];
+  $('#hello').textContent = 'Salut ' + D.nom + ' 👋';
+  $('#sub').textContent = 'Questionnaire de démarrage';
+  let h = '<div class="cc"><h3>📋 Bienvenue !</h3><div class="lg">Ces réponses aident ton coach à construire ton programme. Elles ne sont visibles que par lui. Réponds à ce que tu peux.</div></div><div class="cc">';
+  Q.forEach((q, i) => {
+    h += '<label class="f">' + esc(q.q) + '</label>';
+    if (q.type === 'date') h += '<input type="date" id="qq' + i + '">';
+    else if (q.type === 'choix' && q.choix.length) h += '<select class="fs" id="qq' + i + '"><option value="">Choisir…</option>' + q.choix.map(c => '<option>' + esc(c) + '</option>').join('') + '</select>';
+    else if (q.type === 'long') h += '<textarea id="qq' + i + '" maxlength="3000"></textarea>';
+    else h += '<input type="text" id="qq' + i + '" maxlength="300">';
+  });
+  h += '<div class="btns"><button class="btn ghost" id="qq_x">Plus tard</button><button class="btn ok" id="qq_ok">Envoyer</button></div></div>';
+  $('#app').innerHTML = h; window.scrollTo(0, 0);
+  const leave = () => { QDONE = true; try { history.replaceState(null, '', location.pathname + '?j=' + J); } catch (e) {} render(); };
+  $('#qq_x').onclick = leave;
+  $('#qq_ok').onclick = async () => {
+    const reponses = Q.map((q, i) => ({ q: q.q, r: $('#qq' + i).value.trim() })).filter(x => x.r);
+    if (!reponses.length) return alert('Réponds au moins à une question.');
+    const b = $('#qq_ok'); b.disabled = true; b.textContent = '…';
+    try { const r = await call('POST', { action: 'questSave', j: J, reponses }); if (r.error) throw new Error(r.error); $('#app').innerHTML = '<div class="cc"><h3>✓ Merci !</h3><div class="lg">Ton coach a bien reçu tes réponses.</div><button class="btn" id="qq_f" style="margin-top:12px">Voir mon programme</button></div>'; $('#qq_f').onclick = leave; }
+    catch (e) { alert('Échec de l\'envoi, réessaie. (' + e.message + ')'); b.disabled = false; b.textContent = 'Envoyer'; }
+  };
+}
+
 // ===== Réglages (tout ce qui se règle dans le Sheet, depuis l'Espace coach) =====
 let TBL = null, TQ = '';
 const ZTYPES = { FC: ['%FCmax', '%FCR'], Allure: ['%VMA'], Puissance: ['%FTP'] };
@@ -1269,7 +1347,8 @@ const TABLES = [
   { t: 'Bibliothèque', ic: '🏋️', d: 'Exercices, catégorie, miniature, vidéo et consignes' },
   { t: 'Types mesures', lab: 'Types de données', ic: '📏', d: 'Données proposées (unité, qui peut saisir, sens favorable)' },
   { t: 'Échauffement', ic: '🔥', d: 'Échauffement général ou propre à un coaché' },
-  { t: 'Cycles', ic: '🗓️', d: 'Bandeau de cycle affiché sous la semaine' }
+  { t: 'Cycles', ic: '🗓️', d: 'Bandeau de cycle affiché sous la semaine' },
+  { t: 'Questions accueil', lab: 'Questions d\'accueil', ic: '📋', d: 'Questionnaire envoyé aux nouveaux coachés (et case de la fiche qu\'il remplit)' }
 ];
 async function copyTxt(t) {
   try { await navigator.clipboard.writeText(t); return; } catch (e) {}
@@ -1328,9 +1407,11 @@ async function openCoachEdit(nom) {
   h += '<label class="f">Prénom</label><input type="text" id="ce_p" maxlength="40" value="' + esc(c.prenom) + '">';
   h += '<label class="f">Notes</label><textarea id="ce_no" maxlength="3000">' + esc(c.notes) + '</textarea>';
   h += '<label class="f">Lien personnel</label><input type="text" id="ce_l" readonly value="' + esc(c.lien) + '">';
+  h += '<button class="ebtn alt" id="ce_f">🔒 Fiche privée et questionnaire</button>';
   h += '<div class="btns"><button class="btn ghost" id="ce_c">Copier le lien</button><button class="btn ghost" id="ce_x">Annuler</button><button class="btn ok" id="ce_ok">Enregistrer</button></div>';
   sheet(h);
   $('#ce_x').onclick = closeSheet;
+  $('#ce_f').onclick = () => openFiche(c.nom);
   $('#ce_c').onclick = () => { $('#ce_l').select(); try { navigator.clipboard.writeText(c.lien); } catch (e) { document.execCommand('copy'); } $('#ce_c').textContent = '✓ Copié'; };
   $('#ce_ok').onclick = async () => {
     const nv = $('#ce_n').value.trim(); if (!nv) return alert('Indique le nom.');
@@ -1417,6 +1498,8 @@ function fieldHtml(t, i, head, v) {
   let f;
   if ((t === 'Échauffement' || t === 'Cycles') && i === 0) f = sel(noms.concat(v ? [v] : []), t === 'Échauffement' ? 'Tous les coachés' : null);
   else if (t === 'Cycles' && i === 1) f = '<input type="date" id="' + id + '" value="' + esc(frIso(v)) + '">';
+  else if (t === 'Questions accueil' && i === 1) f = sel(['texte', 'long', 'date', 'choix'].concat(v ? [v] : []));
+  else if (t === 'Questions accueil' && i === 3) f = '<select class="fs" id="' + id + '"><option value="">Aucune</option>' + FICHE_F.map(x => '<option value="' + x[0] + '"' + (x[0] === v ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select>';
   else if (t === 'Types mesures' && i === 3) f = sel(['Oui', 'Non'].concat(v ? [v] : []));
   else if (t === 'Types mesures' && i === 4) f = sel(['hausse', 'baisse', 'neutre'].concat(v ? [v] : []));
   else if (t === 'Types mesures' && i === 5) f = sel([v].concat(TBL.lib || []), 'Aucun');
@@ -1512,7 +1595,8 @@ function renderCoach() {
   let h = ctabs + filtHtml(true) + '<div class="weeknav"><button id="pv">‹</button><div class="w"><b>Semaine du ' + fmt(D.semaine) + '</b><span>au ' + fmt(addDays(D.semaine, 6)) + '</span></div><button id="nx">›</button></div>';
   D.coaches.filter(c => !FILT || c.nom === FILT).forEach(c => {
     const ok = c.prevues && c.faites === c.prevues;
-    h += '<div class="cc"><h3>' + esc(c.nom) + '<span class="pill ' + (ok ? 'g' : (c.prevues ? 'o' : '')) + '">' + c.faites + '/' + c.prevues + ' séances</span></h3>';
+ h += '<div class="cc"><h3>' + esc(c.nom) + (ageOf(c.naissance) != null ? ' <small style="font-weight:400;color:var(--mut)">' + ageOf(c.naissance) + ' ans</small>' : '') + '<span class="pill ' + (ok ? 'g' : (c.prevues ? 'o' : '')) + '">' + c.faites + '/' + c.prevues + ' séances</span></h3>';
+    if (c.programme) h += '<div class="cprog">🏷️ ' + esc(c.programme) + '</div>';
     { const P = payInfo(c.paiement); h += P ? '<div class="cpay ' + P.cls + '"><span>💳 ' + [P.montant, P.date ? 'échéance ' + P.date : (c.paiement.dernier ? 'payé le ' + fmtY(c.paiement.dernier) : '')].filter(Boolean).map(esc).join(' · ') + (P.jours !== null && P.jours < 0 ? ' · <b>en retard (' + (-P.jours) + ' j)</b>' : (P.cls === 'soon' ? ' · <b>bientôt</b>' : '')) + (c.paiement.periodicite ? ' <small>(' + esc(c.paiement.periodicite.toLowerCase()) + ')</small>' : '') + '</span><button class="payset" data-payset="' + esc(c.nom) + '" title="Modifier">✏️</button>' + (P.date ? '<button class="paybtn" data-paye="' + esc(c.nom) + '">✓ Payé</button>' : '') + '</div>' : '<div class="cpay"><span style="color:var(--mut)">💳 Aucun paiement renseigné</span><button class="paybtn" data-payset="' + esc(c.nom) + '">＋ Paiement</button></div>'; }
     { const cy = cycleOf(c.nom, D.semaine), cv = cy ? cy.v : null;
       const lab = (v, w) => v ? (/^\d+$/.test(v) ? w + ' ' + v : v) : '';
@@ -1527,7 +1611,7 @@ function renderCoach() {
     if (!c.seances.length) h += '<div class="li"><span>Aucune séance programmée</span></div>';
     h += '<button class="ebtn alt" data-edit="' + esc(c.nom) + '" data-k="-1">＋ Ajouter une séance</button>';
     if (c.seances.length) h += '<button class="ebtn alt" data-cpw="' + esc(c.nom) + '">📋 Copier toute la semaine</button>';
-    h += '<button class="ebtn alt" data-lnk="' + esc(c.nom) + '">🔗 Copier son lien</button>';
+    h += '<div class="duo"><button class="ebtn alt" style="margin-top:8px" data-fiche="' + esc(c.nom) + '">🔒 Fiche</button><button class="ebtn alt" style="margin-top:8px" data-lnk="' + esc(c.nom) + '">🔗 Copier son lien</button></div>';
     c.rpe.forEach(r => { h += '<div class="li"><span>RPE · ' + esc(r.seance) + '</span><span>' + esc(r.rpe) + ' × ' + esc(r.duree) + ' min = ' + esc(r.charge) + '</span></div>'; });
     if (c.suivi) {
       h += '<div class="li"><span>Wellness du jour</span><span>' + (c.wellnessAujourdhui ? '✓' : '—') + '</span></div>';
@@ -1566,6 +1650,7 @@ function renderCoach() {
   });
   bindCt(); bindPay();
   document.querySelectorAll('[data-cpw]').forEach(b => b.onclick = () => openCopy(D.coaches.find(x => x.nom === b.dataset.cpw), null));
+  document.querySelectorAll('[data-fiche]').forEach(b => b.onclick = () => openFiche(b.dataset.fiche));
   document.querySelectorAll('[data-lnk]').forEach(b => b.onclick = async () => {
     const t = b.textContent; b.textContent = '…';
     try { const r = await call('POST', { action: 'coachGet', coach: COACH, nom: b.dataset.lnk }); if (r.error || !r.lien) throw new Error(r.error || 'lien introuvable'); await copyTxt(r.lien); b.textContent = '✓ Lien copié'; }
