@@ -245,7 +245,7 @@ async function load() {
   try { const c = localStorage.getItem(cacheKey); if (c && !D && !COACH) { D = JSON.parse(c); pickWeek(); render(); } } catch (e) {}
   try {
     const d = await call('GET', COACH ? { coach: COACH, semaine: params.get('semaine') || '' } : { j: J });
-    if (d.error) { $('#app').innerHTML = '<div class="err">' + (d.error === 'lien_invalide' ? 'Lien invalide. Demande ton lien à ton coach.' : 'Erreur : ' + esc(d.error)) + '</div>'; return; }
+    if (d.error) { $('#app').innerHTML = '<div class="err">' + (d.error === 'lien_invalide' ? 'Lien invalide. Demande ton lien à ton coach.' : d.error === 'inactif' ? 'Ton suivi est en pause pour le moment. Contacte ton coach pour le reprendre.' : 'Erreur : ' + esc(d.error)) + '</div>'; return; }
     const first = !D;
     D = d;
     try { if (!COACH) localStorage.setItem(cacheKey, JSON.stringify(d)); } catch (e) {}
@@ -842,8 +842,11 @@ function renderCoach() {
     c.commentaires.forEach(m => { h += '<div class="cm"><small>' + esc(m.seance) + ' · ' + esc(fmt(m.jour)) + '</small>' + esc(m.texte) + '</div>'; });
     h += '<button class="mbtn" data-gomon="' + esc(c.nom) + '">📈 Monitoring</button>';
     { const o = OPEN['mes:' + c.nom]; h += '<button class="mbtn alt" data-mesb="' + esc(c.nom) + '">' + (o ? '▲ Masquer les mesures' : '📏 Mesures') + '</button><div class="mesbox" data-for="' + esc(c.nom) + '" style="display:' + (o ? 'block' : 'none') + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div>'; }
+    h += '<button class="ebtn alt" data-actif="0" data-nom="' + esc(c.nom) + '" style="color:#a12">⏸ Désactiver ce coaché</button>';
     h += '</div>';
   });
+  const IN = D.inactifs || [];
+  if (IN.length && !FILT) h += '<div class="cc"><h3>Coachés inactifs<span class="pill">' + IN.length + '</span></h3>' + IN.map(x => '<div class="li"><span>' + esc(x.nom) + '</span><button class="paybtn" data-actif="1" data-nom="' + esc(x.nom) + '">▶ Réactiver</button></div>').join('') + '<div class="lg">Un coaché inactif n\'apparaît plus dans tes listes et son lien affiche « suivi en pause ». Son historique est conservé.</div></div>';
   $('#app').innerHTML = h;
   const go = d => { params.set('semaine', addDays(D.semaine, d)); history.replaceState(null, '', '?' + params.toString()); D = null; load(); };
   $('#pv').onclick = () => go(-7); $('#nx').onclick = () => go(7);
@@ -870,6 +873,13 @@ function renderCoach() {
   bindCt(); bindPay();
   document.querySelectorAll('[data-cpw]').forEach(b => b.onclick = () => openCopy(D.coaches.find(x => x.nom === b.dataset.cpw), null));
   bindFilt();
+  document.querySelectorAll('[data-actif]').forEach(b => b.onclick = async () => {
+    const on = b.dataset.actif === '1', nom = b.dataset.nom;
+    if (!confirm(on ? 'Réactiver ' + nom + ' ? Son lien fonctionnera de nouveau.' : 'Désactiver ' + nom + ' ? Il n\'apparaîtra plus dans tes listes et son lien affichera « suivi en pause ». Rien n\'est supprimé, tu pourras le réactiver.')) return;
+    b.disabled = true; b.textContent = '…';
+    try { const r = await call('POST', { action: 'actifSet', coach: COACH, nom, actif: on }); if (r.error) throw new Error(r.error); if (!on && FILT === nom) setFilt(''); await load(); }
+    catch (e) { alert('Échec : ' + e.message); b.disabled = false; }
+  });
   document.querySelectorAll('[data-gomon]').forEach(b => b.onclick = () => { setFilt(b.dataset.gomon); CVIEW = 'mon'; renderCoach(); window.scrollTo(0, 0); });
   document.querySelectorAll('.mesbox').forEach(box => bindMes(box, cm, nom => ({ coach: true, nom: nom })));
 }
