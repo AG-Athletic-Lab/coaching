@@ -47,6 +47,11 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .body{display:none;padding:0 14px 14px}
 .open .body{display:block}
 .desc{background:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:10px;white-space:pre-wrap}
+.wnote{background:var(--card);border-radius:16px;padding:12px 14px;margin:12px 0 0;box-shadow:0 2px 12px rgba(0,0,0,.07);cursor:pointer;font-size:14px}
+.wnote b{display:block;font-size:13px;margin-bottom:3px}
+.wnote span{white-space:pre-wrap}
+.wnote em{color:var(--mut);font-style:normal}
+.cnote{background:#fff6ec;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px;white-space:pre-wrap}
 .cyc{background:#0a0a0a;color:#fff;border-radius:16px;padding:12px 14px;margin:12px 0 0}
 .cyc b{display:block;font-size:14px;letter-spacing:.02em}
 .cyc span{display:block;font-size:13px;opacity:.85;margin-top:3px;white-space:pre-wrap}
@@ -248,6 +253,7 @@ function render() {
     const t = [lab(W.cycle.cycle, 'Cycle'), lab(W.cycle.semaine, 'Semaine')].filter(Boolean).join(' · ');
     h += '<div class="cyc">' + (t ? '<b>' + esc(t) + '</b>' : '') + (W.cycle.desc ? '<span>' + esc(W.cycle.desc) + '</span>' : '') + '</div>';
   }
+  h += '<div class="wnote" id="wn"><b>📝 Ma note pour la semaine</b>' + (W.note ? '<span>' + esc(W.note) + '</span>' : '<em>Absence, déplacement, gêne… touche ici pour prévenir ton coach.</em>') + '</div>';
   if (D.suivi) {
     h += D.wellnessFait ? '<div class="wdone">✓ Wellness du jour rempli, merci !</div>'
       : '<div class="wcard" id="wc"><div style="font-size:28px">⚡</div><div><b>Wellness du jour</b><span>30 secondes pour dire comment tu te sens</span></div><div class="go">›</div></div>';
@@ -258,8 +264,25 @@ function render() {
   $('#pv').onclick = () => { wi--; render(); };
   $('#nx').onclick = () => { wi++; render(); };
   if ($('#wc')) $('#wc').onclick = openWellness;
+  $('#wn').onclick = () => openNote(W);
   document.querySelectorAll('.head').forEach(e => e.onclick = () => e.parentElement.classList.toggle('open'));
   document.querySelectorAll('[data-done]').forEach(b => b.onclick = () => openDone(+b.dataset.done));
+}
+
+function openNote(W) {
+  sheet('<h2>Note de la semaine</h2><p>Semaine du ' + esc(fmt(W.semaine)) + '. Ton coach la verra dans son espace.</p><textarea id="nt" maxlength="2000" placeholder="Ex. absent jeudi et vendredi, petite gêne au genou…">' + esc(W.note || '') + '</textarea><div class="btns"><button class="btn ghost" id="ncl">Annuler</button><button class="btn ok" id="nsv">Enregistrer</button></div>');
+  $('#ncl').onclick = closeSheet;
+  $('#nsv').onclick = async () => {
+    const t = $('#nt').value.trim();
+    $('#nsv').disabled = true; $('#nsv').textContent = '…';
+    try {
+      const r = await call('POST', { action: 'noteSemaine', j: J, semaine: W.semaine, note: t });
+      if (r.error) throw new Error(r.error);
+      W.note = t;
+      try { localStorage.setItem('agl_cache_' + J, JSON.stringify(D)); } catch (e) {}
+      closeSheet(); render();
+    } catch (e) { alert('Échec de l\'enregistrement, réessaie. (' + e.message + ')'); $('#nsv').disabled = false; $('#nsv').textContent = 'Enregistrer'; }
+  };
 }
 
 function card(s, i, echo) {
@@ -572,6 +595,7 @@ function renderCoach() {
   D.coaches.forEach(c => {
     const ok = c.prevues && c.faites === c.prevues;
     h += '<div class="cc"><h3>' + esc(c.nom) + '<span class="pill ' + (ok ? 'g' : (c.prevues ? 'o' : '')) + '">' + c.faites + '/' + c.prevues + ' séances</span></h3>';
+    if (c.note) h += '<div class="cnote">📝 <b>Note de la semaine :</b> ' + esc(c.note) + '</div>';
     c.seances.forEach((s, k) => {
       const key = 'sea:' + c.nom + ':' + s.label, o = OPEN[key];
       h += '<div class="li sli" data-sk="' + esc(key) + '"><span>' + esc(s.label) + (s.titre ? ' · ' + esc(s.titre) : '') + '<span class="sv">' + (o ? '▲' : '▼ détail') + '</span></span><span>' + (s.fait ? '✓ ' + esc(fmt(s.jour)) : '—') + '</span></div>';
