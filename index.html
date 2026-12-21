@@ -366,8 +366,7 @@ function exHtml(r, badge, full) {
     const q = r.series && r.reps ? r.series + ' × ' + r.reps : (r.reps || (r.series ? r.series + ' séries' : ''));
     body += (q ? '<div class="q">' + esc(q) + '</div>' : '') + metaHtml([['Tempo', r.tempo], ['Charge', r.charge], ['Repos', r.repos]]);
   } else {
-    const q = [repsTxt(r), chargeTxt(r)].filter(Boolean).join(' · ');
-    body += (q ? '<div class="q">' + esc(q) + '</div>' : '') + metaHtml([['Tempo', r.tempo]]);
+    body += metaHtml([['Tempo', r.tempo]]);
   }
   if (r.notes) body += '<div class="note">' + esc(r.notes) + '</div>';
   return '<div class="ex">' + (th ? '<div class="thw">' + th + '</div>' : '<div class="bl">' + esc(badge) + '</div>') + '<div style="flex:1;min-width:0">' + body + '</div></div>';
