@@ -543,7 +543,7 @@ const nfr = v => String(Math.round(v * 100) / 100).replace('.', ',');
 const mmss = v => { const t = Math.round(Math.abs(v)), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), z = x => ('0' + x).slice(-2); return h ? h + ':' + z(m) + ':' + z(t % 60) : m + ':' + z(t % 60); };
 // Courses : distance tirée du nom de la mesure (5 km, 10 km, semi, marathon, « 15 km »…)
 const raceKm = n => { n = String(n || '').toLowerCase(); if (/semi/.test(n)) return 21.0975; if (/marathon/.test(n)) return 42.195; const m = /(\d+(?:[.,]\d+)?)\s*km\b/.exec(n); return m ? +m[1].replace(',', '.') : 0; };
-const toSec = s => { s = String(s || '').trim().replace(/[hH']/g, ':').replace(/"/g, ''); if (!/^\d+(:\d{1,2}){0,2}$/.test(s)) return NaN; return s.split(':').reduce((a, x) => a * 60 + +x, 0); };
+const toSec = s => { const hh = /\dh/i.test(String(s || '').replace(/\s/g, '')); s = String(s || '').trim().toLowerCase().replace(/["s]+$/, '').replace(/\s*(h|min|mn|'|\.|,|;|\s)\s*/g, ':').replace(/:+/g, ':').replace(/:$/, ''); if (!/^\d+(:\d{1,2}){0,2}$/.test(s)) return NaN; const p = s.split(':'); if (hh && p.length === 2) p.push('0'); return p.reduce((a, x) => a * 60 + +x, 0); };
 const allTxt = (n, t, v) => { const km = raceKm(n); return km && t && t.unite === 'mm:ss' && +v > 0 ? paceTxt(km / (+v / 3600)) + '/km' : ''; };
 const rm1 = (n, v) => { const m = /(\d+)\s*RM/i.exec(n || ''); const r = m ? +m[1] : 0, x = parseFloat(String(v).replace(',', '.')); if (!r || r === 1 || r >= 37 || isNaN(x)) return null; return Math.round(x * 36 / (37 - r) * 10) / 10; };
 const rmTxt = (n, t, v) => { const e = rm1(n, v); return e === null ? '' : '1RM théorique ' + nfr(e) + (t && t.unite ? ' ' + t.unite : ''); };
@@ -559,8 +559,8 @@ function mesHtml(M, who) {
   const T = {}; M.types.forEach(t => T[t.nom] = t);
   const names = M.types.map(t => t.nom).filter(n => (M.histo[n] || []).length).concat(Object.keys(M.histo).filter(n => !T[n]));
   const key = n => 'mes:' + (who.nom || '') + ':' + n;
-  let h = '<button class="addm" data-addm="' + esc(who.nom || '') + '">＋ Saisir une mesure</button>';
-  if (!names.length) return h + '<div class="empty" style="margin:10px 0">Aucune mesure enregistrée pour l\'instant.</div>';
+  let h = '<button class="addm" data-addm="' + esc(who.nom || '') + '">＋ Saisir une donnée</button>';
+  if (!names.length) return h + '<div class="empty" style="margin:10px 0">Aucune donnée enregistrée pour l\'instant.</div>';
   names.forEach(n => {
     const t = T[n] || { nom: n, unite: '', sens: 'neutre' }, H = M.histo[n], last = H[H.length - 1];
     let chips = '';
@@ -584,7 +584,7 @@ function bindMes(root, getM, who) {
   root.querySelectorAll('[data-addm]').forEach(b => b.onclick = () => openMesure(getM(b.dataset.addm), who(b.dataset.addm)));
   root.querySelectorAll('[data-delm]').forEach(b => b.onclick = async e => {
     e.stopPropagation();
-    if (!confirm('Supprimer cette mesure ?')) return;
+    if (!confirm('Supprimer cette donnée ?')) return;
     const w = who(b.dataset.nom);
     try { const r = await call('POST', w.coach ? { action: 'mesureSuppr', coach: COACH, nom: w.nom, id: b.dataset.delm } : { action: 'mesureSuppr', j: J, id: b.dataset.delm }); if (r.error) throw new Error(r.error); await load(); }
     catch (er) { alert('Échec : ' + er.message); }
@@ -592,21 +592,21 @@ function bindMes(root, getM, who) {
 }
 function openMesure(M, w) {
   const list = w.coach ? M.types : M.types.filter(t => t.coache);
-  if (!list.length && !w.coach) { sheet('<h2>Mesures</h2><p>Ton coach n\'a pas encore ouvert de mesure à saisir.</p><div class="btns"><button class="btn ghost" id="cl">Fermer</button></div>'); $('#cl').onclick = closeSheet; return; }
+  if (!list.length && !w.coach) { sheet('<h2>Données</h2><p>Ton coach n\'a pas encore ouvert de donnée à saisir.</p><div class="btns"><button class="btn ghost" id="cl">Fermer</button></div>'); $('#cl').onclick = closeSheet; return; }
   const cats = {}; list.forEach(t => (cats[t.cat || 'Autre'] = cats[t.cat || 'Autre'] || []).push(t));
   const optsFor = cat => {
     let o = '<option value="">Choisir…</option>';
     Object.keys(cats).filter(c => !cat || c === cat).forEach(c => { const x = cats[c].map(t => '<option value="' + esc(t.nom) + '">' + esc(t.nom + (t.unite ? ' (' + t.unite + ')' : '')) + '</option>').join(''); o += cat ? x : '<optgroup label="' + esc(c) + '">' + x + '</optgroup>'; });
-    if (w.coach) o += '<option value="__new">＋ Nouvelle mesure…</option>';
+    if (w.coach) o += '<option value="__new">＋ Nouvelle donnée…</option>';
     return o;
   };
   const opts = optsFor('');
   const today = D.aujourdhui;
-  let h = '<h2>Saisir une mesure</h2><p>' + (w.coach ? esc(w.nom) : 'Poids, taille, test…') + '</p>';
+  let h = '<h2>Saisir une donnée</h2><p>' + (w.coach ? esc(w.nom) : 'Poids, taille, test…') + '</p>';
   h += '<label class="f">Catégorie</label><select class="fs" id="mcat"><option value="">Toutes</option>' + Object.keys(cats).map(c => '<option>' + esc(c) + '</option>').join('') + (w.coach ? '<option value="__newcat">＋ Nouvelle catégorie…</option>' : '') + '</select>';
   h += '<div id="mnewcat" style="display:none"><label class="f">Nom de la catégorie</label><input type="text" id="mnc" maxlength="30" placeholder="ex. Mobilité"></div>';
-  h += '<label class="f">Mesure</label><select id="ms">' + opts + '</select>';
-  h += '<div id="mnew" style="display:none"><label class="f">Nom de la mesure</label><input type="text" id="mn" maxlength="60" placeholder="ex. Squat 3RM"><div class="row2"><div><label class="f">Unité</label><input type="text" id="mu" maxlength="12" placeholder="kg, cm, reps, mm:ss"></div><div><label class="f">Meilleur si</label><select id="msn"><option value="hausse">augmente</option><option value="baisse">diminue</option><option value="neutre">neutre</option></select></div></div></div>';
+  h += '<label class="f">Donnée</label><select id="ms">' + opts + '</select>';
+  h += '<div id="mnew" style="display:none"><label class="f">Nom de la donnée</label><input type="text" id="mn" maxlength="60" placeholder="ex. Squat 3RM"><div class="row2"><div><label class="f">Unité</label><input type="text" id="mu" maxlength="12" placeholder="kg, cm, reps, mm:ss"></div><div><label class="f">Meilleur si</label><select id="msn"><option value="hausse">augmente</option><option value="baisse">diminue</option><option value="neutre">neutre</option></select></div></div></div>';
   h += '<div id="mrace" style="display:none"><label class="f">Nom de la course (facultatif)</label><input type="text" id="mrn" maxlength="60" placeholder="ex. 10 km Prom\'Classic"></div>';
   h += '<label class="f">Valeur <span id="mh" style="font-weight:400;color:var(--mut)"></span></label><input type="text" inputmode="decimal" id="mv" autocomplete="off"><div id="mpace" class="rm1"></div>';
   h += '<label class="f">Date</label><input type="date" id="md" value="' + today + '"' + (w.coach ? '' : ' max="' + today + '"') + '>';
@@ -617,7 +617,7 @@ function openMesure(M, w) {
   $('#mcat').onchange = () => {
     const c = $('#mcat').value, nc = c === '__newcat';
     $('#mnewcat').style.display = nc ? 'block' : 'none';
-    $('#ms').innerHTML = nc ? '<option value="__new">＋ Nouvelle mesure…</option>' : optsFor(c);
+    $('#ms').innerHTML = nc ? '<option value="__new">＋ Nouvelle donnée…</option>' : optsFor(c);
     $('#ms').onchange();
   };
   $('#ms').onchange = () => {
@@ -625,19 +625,20 @@ function openMesure(M, w) {
     $('#mnew').style.display = v === '__new' ? 'block' : 'none';
     const race = t && t.unite === 'mm:ss' && raceKm(v);
     $('#mrace').style.display = race ? 'block' : 'none';
-    $('#mh').textContent = t ? (race ? '(temps total, ex. 45:30 ou 1:38:20)' : t.unite === 'mm:ss' ? '(minutes:secondes, ex. 22:30)' : t.unite ? '(' + t.unite + ')' : '') : '';
+    $('#mv').inputMode = t && t.unite === 'mm:ss' ? 'text' : 'decimal';
+    $('#mh').textContent = t ? (race ? '(temps total, ex. 45.30 ou 1.38.20)' : t.unite === 'mm:ss' ? '(minutes et secondes, ex. 22.30)' : t.unite ? '(' + t.unite + ')' : '') : '';
     $('#mv').oninput();
   };
   $('#mv').oninput = () => { const v = $('#ms').value, t = list.find(x => x.nom === v), sec = toSec($('#mv').value); $('#mpace').textContent = t && t.unite === 'mm:ss' && raceKm(v) && sec > 0 ? 'Allure moyenne : ' + allTxt(v, t, sec) + ' (' + (raceKm(v) / (sec / 3600)).toFixed(1).replace('.', ',') + ' km/h)' : ''; };
   $('#sv').onclick = async () => {
     let nom = $('#ms').value;
-    if (!nom) { alert('Choisis une mesure.'); return; }
+    if (!nom) { alert('Choisis une donnée.'); return; }
     const b = { action: 'mesure', valeur: $('#mv').value, date: $('#md').value, commentaire: $('#mc2').value };
-    if (nom === '__new') { nom = $('#mn').value.trim(); b.unite = $('#mu').value.trim(); b.sens = $('#msn').value; b.categorie = $('#mcat').value === '__newcat' ? $('#mnc').value.trim() : $('#mcat').value; if (!nom) { alert('Donne un nom à la mesure.'); return; } }
+    if (nom === '__new') { nom = $('#mn').value.trim(); b.unite = $('#mu').value.trim(); b.sens = $('#msn').value; b.categorie = $('#mcat').value === '__newcat' ? $('#mnc').value.trim() : $('#mcat').value; if (!nom) { alert('Donne un nom à la donnée.'); return; } }
     b.mesure = nom;
     if (!String(b.valeur).trim()) { alert('Indique la valeur.'); return; }
     { const t = list.find(x => x.nom === nom), u = t ? t.unite : b.unite;
-      if (u === 'mm:ss') { const sec = toSec(b.valeur); if (!(sec > 0)) { alert('Écris le temps sous la forme 45:30 ou 1:38:20.'); return; } b.valeur = String(sec); }
+      if (u === 'mm:ss') { const sec = toSec(b.valeur); if (!(sec > 0)) { alert('Écris le temps sous la forme 45.30 (min.s) ou 1.38.20 (h.min.s).'); return; } b.valeur = String(sec); }
       const rn = $('#mrace').style.display !== 'none' ? $('#mrn').value.trim() : ''; if (rn) b.commentaire = '🏁 ' + rn + (b.commentaire.trim() ? ' · ' + b.commentaire.trim() : ''); }
     if (w.coach) { b.coach = COACH; b.nom = w.nom; } else b.j = J;
     $('#sv').disabled = true; $('#sv').textContent = '…';
@@ -645,11 +646,11 @@ function openMesure(M, w) {
     catch (e) { alert('Échec de l\'enregistrement. (' + e.message + ')'); $('#sv').disabled = false; $('#sv').textContent = 'Enregistrer'; }
   };
 }
-function tabsHtml() { return '<div class="tabs"><button data-t="sem" class="' + (VIEW === 'sem' ? 'on' : '') + '">Ma semaine</button><button data-t="mes" class="' + (VIEW === 'mes' ? 'on' : '') + '">Mes mesures</button><button data-t="act" class="' + (VIEW === 'act' ? 'on' : '') + '">Activités</button></div>'; }
+function tabsHtml() { return '<div class="tabs"><button data-t="sem" class="' + (VIEW === 'sem' ? 'on' : '') + '">Ma semaine</button><button data-t="mes" class="' + (VIEW === 'mes' ? 'on' : '') + '">Mes données</button><button data-t="act" class="' + (VIEW === 'act' ? 'on' : '') + '">Activités</button></div>'; }
 function bindTabs() { document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { VIEW = b.dataset.t; render(); }); }
 function renderMes() {
   $('#hello').textContent = 'Salut ' + D.nom + ' 👋';
-  $('#sub').textContent = 'Tes mesures et leur évolution';
+  $('#sub').textContent = 'Tes données et leur évolution';
   $('#app').innerHTML = tabsHtml() + mesHtml(D.mesures || { types: [], histo: {} }, { coach: false, nom: '' });
   bindTabs();
   bindMes($('#app'), () => D.mesures || { types: [], histo: {} }, () => ({ coach: false, nom: '' }));
@@ -881,14 +882,14 @@ function monitorHtml() {
   }
   const c = D.coaches.find(x => x.nom === FILT);
   let h = '<div class="cc"><h3>' + esc(c.nom) + '<span class="pill ' + (c.suivi ? 'g' : '') + '">' + (c.suivi ? 'Suivi actif' : 'Suivi inactif') + '</span></h3>';
-  h += '<div class="lg" style="margin:4px 0 8px">' + (c.suivi ? 'Le sportif remplit son wellness chaque jour et son RPE après chaque séance.' : 'Sans suivi actif, tu vois ses séances réalisées et l\'évolution de ses mesures. Active le suivi pour avoir sa forme (wellness) et sa charge (RPE).') + '</div>';
+  h += '<div class="lg" style="margin:4px 0 8px">' + (c.suivi ? 'Le sportif remplit son wellness chaque jour et son RPE après chaque séance.' : 'Sans suivi actif, tu vois ses séances réalisées et l\'évolution de ses données. Active le suivi pour avoir sa forme (wellness) et sa charge (RPE).') + '</div>';
   h += '<button class="ebtn' + (c.suivi ? ' alt' : '') + '" id="suivi_t" style="width:100%">' + (c.suivi ? 'Désactiver le suivi forme' : 'Activer le suivi forme (wellness + RPE)') + '</button>';
   if (c.suivi && c.wellness) h += '<div class="li"><span>Dernier wellness (' + esc(fmt(c.wellness.date)) + ')</span><span>' + esc(c.wellness.score) + '/25 · ' + esc(c.wellness.detail.join('-')) + '</span></div>';
   h += '</div>';
   h += '<div class="cc"><h3>Forme et charge</h3>' + (c.monitoring && c.monitoring.semaines && c.monitoring.semaines.length ? monitoringHtml(c.monitoring, c.suivi) : '<div class="li"><span>Pas encore de données.</span></div>') + '</div>';
   h += '<div class="cc"><h3>🎯 Objectifs</h3>' + ((c.objectifs || []).length ? c.objectifs.map(o => '<div class="li"><span>' + objLine(o) + '</span></div>').join('') : '<div class="li"><span>Aucun objectif à venir.</span></div>') + '<button class="ebtn alt" id="objc">Gérer les objectifs</button></div>';
   h += '<div class="cc"><h3>🏃 Activités importées</h3>' + actListHtml(c.activites || [], true) + '</div>';
-  h += '<div class="cc"><h3>Mesures</h3><div class="mesbox" data-for="' + esc(c.nom) + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div></div>';
+  h += '<div class="cc"><h3>Données</h3><div class="mesbox" data-for="' + esc(c.nom) + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div></div>';
   return h;
 }
 
@@ -1173,7 +1174,7 @@ async function openActivite(a, ctx, preData) {
     const cfg = zoneCfg(ctx.nom, type); if (!cfg || !vals) return '';
     const tot = new Array(cfg.bornes.length).fill(0); let ok = 0;
     vals.forEach((v, i) => { const p = zonePct(type, cfg, R, v); if (p == null) return; tot[zoneIdx(cfg, p)] += dt[i]; ok += dt[i]; });
-    if (!ok) return '<div class="cc"><h3>' + label + '</h3><div class="lg">' + (type === 'FC' ? 'Renseigne la mesure « FC max » (et « FC repos » pour le calcul en %FCR)' : type === 'Allure' ? 'Renseigne la mesure « VMA »' : 'Renseigne la mesure « FTP »') + ' pour voir le temps passé dans chaque zone.</div></div>';
+    if (!ok) return '<div class="cc"><h3>' + label + '</h3><div class="lg">' + (type === 'FC' ? 'Renseigne la donnée « FC max » (et « FC repos » pour le calcul en %FCR)' : type === 'Allure' ? 'Renseigne la donnée « VMA »' : 'Renseigne la donnée « FTP »') + ' pour voir le temps passé dans chaque zone.</div></div>';
     const ref = type === 'FC' ? (cfg.methode === '%FCR' && R.fcrepos ? 'FC max ' + R.fcmax + ', FC repos ' + R.fcrepos : 'FC max ' + R.fcmax) : type === 'Allure' ? 'VMA ' + String(R.vma).replace('.', ',') + ' km/h' : 'FTP ' + R.ftp + ' W';
     const lim = i => { const a = cfg.bornes[i], b = cfg.bornes[i + 1]; const conv = pc => type === 'FC' ? Math.round(cfg.methode === '%FCR' && R.fcrepos ? R.fcrepos + pc / 100 * (R.fcmax - R.fcrepos) : pc / 100 * R.fcmax) + '' : type === 'Allure' ? paceTxt(pc / 100 * R.vma) : Math.round(pc / 100 * R.ftp) + ' W'; if (type === 'Allure') return b == null ? 'plus vite que ' + conv(a) : !a ? 'plus lent que ' + conv(b) : conv(a) + ' – ' + conv(b); return (b == null ? '> ' + conv(a) : (a ? conv(a) + ' – ' : '< ') + conv(b)); };
     return '<div class="cc"><h3>' + label + '<span class="pill">' + esc(cfg.methode) + '</span></h3><div class="lg">' + esc(ref) + '</div>' + tot.map((s, i) => '<div class="zrow"><span class="zn">' + esc(cfg.noms[i] || 'Z' + (i + 1)) + '<small>' + esc(lim(i)) + '</small></span><span class="zb"><i style="width:' + Math.round(100 * s / ok) + '%;background:hsl(' + (120 - i * 120 / Math.max(1, tot.length - 1)) + ',55%,45%)"></i></span><span class="zv">' + Math.round(100 * s / ok) + ' % · ' + (s >= 3600 ? Math.floor(s / 3600) + 'h' + ('0' + Math.floor(s % 3600 / 60)).slice(-2) : Math.floor(s / 60) + "'" + ('0' + Math.round(s % 60)).slice(-2)) + '</span></div>').join('') + '</div>';
@@ -1213,25 +1214,32 @@ let TBL = null, TQ = '';
 const ZTYPES = { FC: ['%FCmax', '%FCR'], Allure: ['%VMA'], Puissance: ['%FTP'] };
 const TABLES = [
   { t: 'Bibliothèque', ic: '🏋️', d: 'Exercices, catégorie, miniature, vidéo et consignes' },
-  { t: 'Types mesures', ic: '📏', d: 'Mesures proposées (unité, qui peut saisir, sens favorable)' },
+  { t: 'Types mesures', lab: 'Types de données', ic: '📏', d: 'Données proposées (unité, qui peut saisir, sens favorable)' },
   { t: 'Échauffement', ic: '🔥', d: 'Échauffement général ou propre à un coaché' },
   { t: 'Cycles', ic: '🗓️', d: 'Bandeau de cycle affiché sous la semaine' }
 ];
+async function copyTxt(t) {
+  try { await navigator.clipboard.writeText(t); return; } catch (e) {}
+  const x = document.createElement('textarea'); x.value = t; document.body.appendChild(x); x.select(); try { document.execCommand('copy'); } finally { x.remove(); }
+}
+const coachUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '?coach=' + COACH;
 function reglagesHtml() {
   if (TBL) return tableHtml();
-  let h = '<div class="cc"><h3>👤 Coachés</h3>' + D.coaches.concat(D.inactifs || []).map(c => '<div class="li zl" data-ced="' + esc(c.nom) + '"><span>' + esc(c.nom) + (c.actif === false || (D.inactifs || []).includes(c) ? ' <small>(inactif)</small>' : '') + '</span><span class="sv">✏️</span></div>').join('') + '<button class="ebtn" id="cadd">＋ Nouveau coaché</button></div>';
+  let h = '<div class="cc"><h3>🔗 Ton lien Espace coach</h3><div class="li"><span style="word-break:break-all"><small>' + esc(coachUrl()) + '</small></span></div><button class="ebtn" id="clnk">Copier mon lien</button></div>';
+  h += '<div class="cc"><h3>👤 Coachés</h3>' + D.coaches.concat(D.inactifs || []).map(c => '<div class="li zl" data-ced="' + esc(c.nom) + '"><span>' + esc(c.nom) + (c.actif === false || (D.inactifs || []).includes(c) ? ' <small>(inactif)</small>' : '') + '</span><span class="sv">✏️</span></div>').join('') + '<button class="ebtn" id="cadd">＋ Nouveau coaché</button></div>';
   h += '<div class="cc"><h3>❤️ Zones d\'entraînement</h3>';
   (D.zones || []).forEach((z, k) => {
     h += '<div class="li zl" data-zk="' + k + '"><span><b>' + esc(z.type) + '</b> · ' + esc(z.methode) + ' · ' + (z.nom ? esc(z.nom) : 'tous les coachés') + '<br><small>' + z.noms.map((n, i) => esc(n) + ' ≥ ' + (z.bornes[i] != null ? z.bornes[i] : '?') + ' %').join(' · ') + '</small></span><span class="sv">✏️</span></div>';
   });
   if (!(D.zones || []).length) h += '<div class="li"><span>Aucune zone réglée.</span></div>';
   h += '<button class="ebtn alt" id="zadd">＋ Zones pour un type ou un coaché</button></div>';
-  h += '<div class="cc"><h3>📚 Listes et paramètres</h3>' + TABLES.map(x => '<div class="li zl" data-tbl="' + esc(x.t) + '"><span><b>' + x.ic + ' ' + esc(x.t) + '</b><br><small>' + esc(x.d) + '</small></span><span class="sv">›</span></div>').join('') + '</div>';
+  h += '<div class="cc"><h3>📚 Listes et paramètres</h3>' + TABLES.map(x => '<div class="li zl" data-tbl="' + esc(x.t) + '"><span><b>' + x.ic + ' ' + esc(x.lab || x.t) + '</b><br><small>' + esc(x.d) + '</small></span><span class="sv">›</span></div>').join('') + '</div>';
   return h;
 }
 function bindReglages() {
   if (TBL) return bindTable();
   $('#cadd').onclick = openCoachAdd;
+  $('#clnk').onclick = async () => { await copyTxt(coachUrl()); $('#clnk').textContent = '✓ Copié'; };
   document.querySelectorAll('[data-ced]').forEach(e => e.onclick = () => openCoachEdit(e.dataset.ced));
   $('#zadd').onclick = () => openZone(-1);
   document.querySelectorAll('[data-zk]').forEach(e => e.onclick = () => openZone(+e.dataset.zk));
@@ -1263,7 +1271,7 @@ async function openCoachEdit(nom) {
   catch (e) { closeSheet(); return alert('Échec : ' + e.message); }
   let h = '<h2>Modifier le coaché</h2>';
   h += '<label class="f">Nom affiché</label><input type="text" id="ce_n" maxlength="60" value="' + esc(c.nom) + '">';
-  h += '<p style="font-size:12px;color:var(--mut)">Le nom est aussi changé dans tout son historique (programme, RPE, mesures, paiements…). Son lien reste le même.</p>';
+  h += '<p style="font-size:12px;color:var(--mut)">Le nom est aussi changé dans tout son historique (programme, RPE, données, paiements…). Son lien reste le même.</p>';
   h += '<label class="f">Prénom</label><input type="text" id="ce_p" maxlength="40" value="' + esc(c.prenom) + '">';
   h += '<label class="f">Notes</label><textarea id="ce_no" maxlength="3000">' + esc(c.notes) + '</textarea>';
   h += '<label class="f">Lien personnel</label><input type="text" id="ce_l" readonly value="' + esc(c.lien) + '">';
@@ -1287,7 +1295,7 @@ function openZone(k) {
   const Z = D.zones || [], z = k >= 0 ? JSON.parse(JSON.stringify(Z[k])) : { nom: '', type: 'FC', methode: '%FCmax', bornes: [0, 60, 70, 80, 90], noms: ['Z1', 'Z2', 'Z3', 'Z4', 'Z5'] };
   const rows = z.noms.map((n, i) => ({ n, b: z.bornes[i] != null ? z.bornes[i] : '' }));
   const draw = () => {
-    let h = '<h2>' + (k >= 0 ? 'Modifier les zones' : 'Nouvelles zones') + '</h2><p>Les zones d\'un coaché remplacent les zones « tous les coachés » du même type. Les repères (FC max, FC repos, VMA, FTP) viennent de ses mesures.</p>';
+    let h = '<h2>' + (k >= 0 ? 'Modifier les zones' : 'Nouvelles zones') + '</h2><p>Les zones d\'un coaché remplacent les zones « tous les coachés » du même type. Les repères (FC max, FC repos, VMA, FTP) viennent de ses données.</p>';
     h += '<label class="f">Pour</label><select class="fs" id="zn"><option value="">Tous les coachés</option>' + D.coaches.concat(D.inactifs || []).map(c => '<option' + (c.nom === z.nom ? ' selected' : '') + '>' + esc(c.nom) + '</option>').join('') + '</select>';
     h += '<div class="row2"><div><label class="f">Type</label><select class="fs" id="zt">' + Object.keys(ZTYPES).map(t => '<option' + (t === z.type ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div><div><label class="f">Méthode</label><select class="fs" id="zm">' + ZTYPES[z.type].map(m => '<option' + (m === z.methode ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></div></div>';
     h += '<label class="f">Zones (nom et borne basse en %)</label>';
@@ -1430,7 +1438,7 @@ function renderCoach() {
     document.querySelectorAll('[data-payset]').forEach(b => b.onclick = () => openPayEdit(D.coaches.find(x => x.nom === b.dataset.payset)));
   };
   if (CVIEW === 'mon') {
-    $('#sub').textContent = 'Suivi de forme, charge et mesures';
+    $('#sub').textContent = 'Suivi de forme, charge et données';
     $('#app').innerHTML = ctabs + filtHtml(true) + monitorHtml(); bindCt(); bindFilt();
     document.querySelectorAll('[data-pick]').forEach(e => e.onclick = () => { setFilt(e.dataset.pick); renderCoach(); window.scrollTo(0, 0); });
     if ($('#objc')) $('#objc').onclick = () => { const c = D.coaches.find(x => x.nom === FILT); openObjectifs({ coach: true, nom: c.nom, list: c.objectifs || [], done: l => { c.objectifs = l; renderCoach(); } }); };
@@ -1466,6 +1474,7 @@ function renderCoach() {
     if (!c.seances.length) h += '<div class="li"><span>Aucune séance programmée</span></div>';
     h += '<button class="ebtn alt" data-edit="' + esc(c.nom) + '" data-k="-1">＋ Ajouter une séance</button>';
     if (c.seances.length) h += '<button class="ebtn alt" data-cpw="' + esc(c.nom) + '">📋 Copier toute la semaine</button>';
+    h += '<button class="ebtn alt" data-lnk="' + esc(c.nom) + '">🔗 Copier son lien</button>';
     c.rpe.forEach(r => { h += '<div class="li"><span>RPE · ' + esc(r.seance) + '</span><span>' + esc(r.rpe) + ' × ' + esc(r.duree) + ' min = ' + esc(r.charge) + '</span></div>'; });
     if (c.suivi) {
       h += '<div class="li"><span>Wellness du jour</span><span>' + (c.wellnessAujourdhui ? '✓' : '—') + '</span></div>';
@@ -1473,7 +1482,7 @@ function renderCoach() {
     }
     c.commentaires.forEach(m => { h += '<div class="cm"><small>' + esc(m.seance) + ' · ' + esc(fmt(m.jour)) + '</small>' + esc(m.texte) + '</div>'; });
     h += '<button class="mbtn" data-gomon="' + esc(c.nom) + '">📈 Monitoring</button>';
-    { const o = OPEN['mes:' + c.nom]; h += '<button class="mbtn alt" data-mesb="' + esc(c.nom) + '">' + (o ? '▲ Masquer les mesures' : '📏 Mesures') + '</button><div class="mesbox" data-for="' + esc(c.nom) + '" style="display:' + (o ? 'block' : 'none') + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div>'; }
+    { const o = OPEN['mes:' + c.nom]; h += '<button class="mbtn alt" data-mesb="' + esc(c.nom) + '">' + (o ? '▲ Masquer les données' : '📏 Données') + '</button><div class="mesbox" data-for="' + esc(c.nom) + '" style="display:' + (o ? 'block' : 'none') + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div>'; }
     h += '<button class="ebtn alt" data-actif="0" data-nom="' + esc(c.nom) + '" style="color:#a12">⏸ Désactiver ce coaché</button>';
     h += '</div>';
   });
@@ -1491,7 +1500,7 @@ function renderCoach() {
   document.querySelectorAll('[data-mesb]').forEach(b => b.onclick = () => {
     const box = [...document.querySelectorAll('.mesbox')].find(x => x.dataset.for === b.dataset.mesb);
     const open = box.style.display === 'none';
-    box.style.display = open ? 'block' : 'none'; b.textContent = open ? '▲ Masquer les mesures' : '📏 Mesures'; OPEN['mes:' + b.dataset.mesb] = open;
+    box.style.display = open ? 'block' : 'none'; b.textContent = open ? '▲ Masquer les données' : '📏 Données'; OPEN['mes:' + b.dataset.mesb] = open;
   });
   document.querySelectorAll('.sli').forEach(e => e.onclick = () => {
     const box = [...document.querySelectorAll('.sdet')].find(x => x.dataset.for === e.dataset.sk);
@@ -1504,6 +1513,12 @@ function renderCoach() {
   });
   bindCt(); bindPay();
   document.querySelectorAll('[data-cpw]').forEach(b => b.onclick = () => openCopy(D.coaches.find(x => x.nom === b.dataset.cpw), null));
+  document.querySelectorAll('[data-lnk]').forEach(b => b.onclick = async () => {
+    const t = b.textContent; b.textContent = '…';
+    try { const r = await call('POST', { action: 'coachGet', coach: COACH, nom: b.dataset.lnk }); if (r.error || !r.lien) throw new Error(r.error || 'lien introuvable'); await copyTxt(r.lien); b.textContent = '✓ Lien copié'; }
+    catch (e) { b.textContent = t; alert('Échec : ' + e.message); }
+    setTimeout(() => { b.textContent = t; }, 2500);
+  });
   document.querySelectorAll('[data-cyc]').forEach(b => b.onclick = () => { if (CYC) openCycle(b.dataset.cyc); });
   if (!CYC && !CYC_LOADING) loadCycles();
   bindFilt();
