@@ -170,6 +170,7 @@ textarea{min-height:84px;resize:vertical}
 .tabs{display:flex;gap:6px;background:var(--card);border-radius:16px;padding:5px;margin-bottom:10px;box-shadow:0 4px 18px rgba(0,0,0,.10)}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs button{flex:1 0 auto;white-space:nowrap;border:0;background:transparent;border-radius:12px;padding:10px 8px;font-size:14px;font-weight:800;color:var(--mut)}
 .tabs button.on{background:#111;color:#fff}
+.ccyc{cursor:pointer;margin:8px 0}.ccyc small{opacity:.7;font-weight:400}
 .zl{cursor:pointer;align-items:center}.zl .sv{color:var(--mut);font-size:13px}.zr{margin-bottom:6px;align-items:center}.zr input[type=number]{flex:0 0 90px}.zr .xdel{flex:0 0 28px}
 select{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
 input[type=text],input[type=search]{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
@@ -1351,7 +1352,7 @@ async function openRow(r) {
     try {
       const x = await call('POST', Object.assign({ action: 'tableSet', coach: COACH, tab: t, ligne: r ? r.ligne : 0, avant: r ? r.v : [] }, body));
       if (x.error) throw new Error(x.error === 'modifie' ? 'la ligne a changé dans le Sheet entre-temps, recharge et réessaie' : x.error === 'vide' ? 'la première case est obligatoire' : x.error);
-      const lib = TBL.lib; TBL = x; TBL.t = t; TBL.lib = lib; closeSheet(); renderCoach();
+      const lib = TBL.lib; TBL = x; TBL.t = t; TBL.lib = lib; if (t === 'Cycles') CYC = x; closeSheet(); renderCoach();
       if (t === 'Types mesures' || t === 'Bibliothèque' || t === 'Échauffement' || t === 'Cycles') load();
     } catch (e) { alert('Échec : ' + e.message); btn.disabled = false; }
   };
@@ -1359,6 +1360,41 @@ async function openRow(r) {
   $('#tr_ok').onclick = () => send({ values: TBL.head.map((x, i) => $('#tf' + i).value.trim()) }, $('#tr_ok'));
 }
 
+// Cycle + message de la semaine (onglet Cycles), modifiable depuis la semaine du coaché
+let CYC = null, CYC_LOADING = false;
+async function loadCycles() {
+  CYC_LOADING = true;
+  try { const r = await call('POST', { action: 'tableGet', coach: COACH, tab: 'Cycles' }); if (!r.error) CYC = r; } catch (e) {}
+  CYC_LOADING = false; if (CYC && CVIEW === 'coaches') renderCoach();
+}
+const cycleOf = (nom, lundi) => CYC ? CYC.rows.find(r => r.v[0] === nom && frIso(r.v[1]) === lundi) : null;
+function openCycle(nom) {
+  const row = cycleOf(nom, D.semaine);
+  let v = row ? row.v.slice() : [nom, D.semaine, '', '', ''];
+  if (!row) { // reprend le dernier cycle du coaché et passe à la semaine suivante
+    const prev = CYC.rows.filter(r => r.v[0] === nom && frIso(r.v[1]) < D.semaine).sort((a, b) => frIso(a.v[1]) < frIso(b.v[1]) ? -1 : 1).pop();
+    if (prev) { v[2] = prev.v[2]; const m = /^(.*?)(\d+)\s*$/.exec(prev.v[3] || ''); v[3] = m ? m[1] + (+m[2] + 1) : ''; }
+  }
+  let h = '<h2>Cycle de la semaine</h2><p>' + esc(nom) + ' · semaine du ' + esc(fmt(D.semaine)) + '. Affiché en bandeau en haut de sa semaine.</p>';
+  h += '<div class="row2"><div><label class="f">Cycle</label><input type="text" id="cy_c" maxlength="60" value="' + esc(v[2]) + '" placeholder="ex. Accumulation"></div><div><label class="f">Semaine</label><input type="text" id="cy_s" maxlength="30" value="' + esc(v[3]) + '" placeholder="ex. 2 ou Décharge"></div></div>';
+  h += '<label class="f">Message / consigne de la semaine</label><textarea id="cy_d" maxlength="2000" placeholder="ex. Semaine de décharge : charges à -20 %, on garde la technique.">' + esc(v[4]) + '</textarea>';
+  h += '<div class="btns">' + (row ? '<button class="btn ghost" id="cy_del">Effacer</button>' : '') + '<button class="btn ghost" id="cy_x">Annuler</button><button class="btn ok" id="cy_ok">Enregistrer</button></div>';
+  sheet(h); $('#cy_x').onclick = closeSheet;
+  const send = async (body, btn) => {
+    btn.disabled = true;
+    try {
+      const r = await call('POST', Object.assign({ action: 'tableSet', coach: COACH, tab: 'Cycles', ligne: row ? row.ligne : 0, avant: row ? row.v : [] }, body));
+      if (r.error) throw new Error(r.error === 'modifie' ? 'le Sheet a changé entre-temps, réessaie' : r.error);
+      CYC = r; closeSheet(); renderCoach();
+    } catch (e) { alert('Échec : ' + e.message); btn.disabled = false; if (/changé/.test(e.message)) { CYC = null; closeSheet(); renderCoach(); } }
+  };
+  if (row) $('#cy_del').onclick = () => { if (confirm('Effacer le cycle de cette semaine ?')) send({ supprimer: true }, $('#cy_del')); };
+  $('#cy_ok').onclick = () => {
+    const c = $('#cy_c').value.trim(), w = $('#cy_s').value.trim(), d = $('#cy_d').value.trim();
+    if (!c && !w && !d) return row ? send({ supprimer: true }, $('#cy_ok')) : closeSheet();
+    send({ values: [nom, D.semaine, c, w, d] }, $('#cy_ok'));
+  };
+}
 function renderCoach() {
   $('#hello').textContent = 'Espace coach';
   const ctabs = '<div class="tabs"><button data-ct="coaches" class="' + (CVIEW === 'coaches' ? 'on' : '') + '">Coachés</button><button data-ct="mon" class="' + (CVIEW === 'mon' ? 'on' : '') + '">📈 Monitoring</button><button data-ct="fin" class="' + (CVIEW === 'fin' ? 'on' : '') + '">💶 Finances</button><button data-ct="set" class="' + (CVIEW === 'set' ? 'on' : '') + '">⚙️ Réglages</button></div>';
@@ -1393,6 +1429,9 @@ function renderCoach() {
     const ok = c.prevues && c.faites === c.prevues;
     h += '<div class="cc"><h3>' + esc(c.nom) + '<span class="pill ' + (ok ? 'g' : (c.prevues ? 'o' : '')) + '">' + c.faites + '/' + c.prevues + ' séances</span></h3>';
     { const P = payInfo(c.paiement); h += P ? '<div class="cpay ' + P.cls + '"><span>💳 ' + [P.montant, P.date ? 'échéance ' + P.date : (c.paiement.dernier ? 'payé le ' + fmtY(c.paiement.dernier) : '')].filter(Boolean).map(esc).join(' · ') + (P.jours !== null && P.jours < 0 ? ' · <b>en retard (' + (-P.jours) + ' j)</b>' : (P.cls === 'soon' ? ' · <b>bientôt</b>' : '')) + (c.paiement.periodicite ? ' <small>(' + esc(c.paiement.periodicite.toLowerCase()) + ')</small>' : '') + '</span><button class="payset" data-payset="' + esc(c.nom) + '" title="Modifier">✏️</button>' + (P.date ? '<button class="paybtn" data-paye="' + esc(c.nom) + '">✓ Payé</button>' : '') + '</div>' : '<div class="cpay"><span style="color:var(--mut)">💳 Aucun paiement renseigné</span><button class="paybtn" data-payset="' + esc(c.nom) + '">＋ Paiement</button></div>'; }
+    { const cy = cycleOf(c.nom, D.semaine), cv = cy ? cy.v : null;
+      const lab = (v, w) => v ? (/^\d+$/.test(v) ? w + ' ' + v : v) : '';
+      h += cv && (cv[2] || cv[3] || cv[4]) ? '<div class="cyc ccyc" data-cyc="' + esc(c.nom) + '">' + ([lab(cv[2], 'Cycle'), lab(cv[3], 'Semaine')].filter(Boolean).length ? '<b>' + esc([lab(cv[2], 'Cycle'), lab(cv[3], 'Semaine')].filter(Boolean).join(' · ')) + ' <small>✏️</small></b>' : '<b><small>✏️</small></b>') + (cv[4] ? '<span>' + esc(cv[4]) + '</span>' : '') + '</div>' : '<button class="ebtn alt" style="margin-top:4px" data-cyc="' + esc(c.nom) + '">' + (CYC ? '🗓️ Cycle et message de la semaine' : '🗓️ Chargement du cycle…') + '</button>'; }
     if ((c.objectifs || [])[0]) h += '<div class="cobj">🎯 ' + objLine(c.objectifs[0]) + '</div>';
     if (c.note) h += '<div class="cnote">📝 <b>Note de la semaine :</b> ' + esc(c.note) + '</div>';
     c.seances.forEach((s, k) => {
@@ -1441,6 +1480,8 @@ function renderCoach() {
   });
   bindCt(); bindPay();
   document.querySelectorAll('[data-cpw]').forEach(b => b.onclick = () => openCopy(D.coaches.find(x => x.nom === b.dataset.cpw), null));
+  document.querySelectorAll('[data-cyc]').forEach(b => b.onclick = () => { if (CYC) openCycle(b.dataset.cyc); });
+  if (!CYC && !CYC_LOADING) loadCycles();
   bindFilt();
   document.querySelectorAll('[data-actif]').forEach(b => b.onclick = async () => {
     const on = b.dataset.actif === '1', nom = b.dataset.nom;
