@@ -590,11 +590,17 @@ function openMesure(M, w) {
   const list = w.coach ? M.types : M.types.filter(t => t.coache);
   if (!list.length && !w.coach) { sheet('<h2>Mesures</h2><p>Ton coach n\'a pas encore ouvert de mesure à saisir.</p><div class="btns"><button class="btn ghost" id="cl">Fermer</button></div>'); $('#cl').onclick = closeSheet; return; }
   const cats = {}; list.forEach(t => (cats[t.cat || 'Autre'] = cats[t.cat || 'Autre'] || []).push(t));
-  let opts = '<option value="">Choisir…</option>';
-  Object.keys(cats).forEach(c => { opts += '<optgroup label="' + esc(c) + '">' + cats[c].map(t => '<option value="' + esc(t.nom) + '">' + esc(t.nom + (t.unite ? ' (' + t.unite + ')' : '')) + '</option>').join('') + '</optgroup>'; });
-  if (w.coach) opts += '<option value="__new">＋ Nouvelle mesure…</option>';
+  const optsFor = cat => {
+    let o = '<option value="">Choisir…</option>';
+    Object.keys(cats).filter(c => !cat || c === cat).forEach(c => { const x = cats[c].map(t => '<option value="' + esc(t.nom) + '">' + esc(t.nom + (t.unite ? ' (' + t.unite + ')' : '')) + '</option>').join(''); o += cat ? x : '<optgroup label="' + esc(c) + '">' + x + '</optgroup>'; });
+    if (w.coach) o += '<option value="__new">＋ Nouvelle mesure…</option>';
+    return o;
+  };
+  const opts = optsFor('');
   const today = D.aujourdhui;
   let h = '<h2>Saisir une mesure</h2><p>' + (w.coach ? esc(w.nom) : 'Poids, taille, test…') + '</p>';
+  h += '<label class="f">Catégorie</label><select class="fs" id="mcat"><option value="">Toutes</option>' + Object.keys(cats).map(c => '<option>' + esc(c) + '</option>').join('') + (w.coach ? '<option value="__newcat">＋ Nouvelle catégorie…</option>' : '') + '</select>';
+  h += '<div id="mnewcat" style="display:none"><label class="f">Nom de la catégorie</label><input type="text" id="mnc" maxlength="30" placeholder="ex. Mobilité"></div>';
   h += '<label class="f">Mesure</label><select id="ms">' + opts + '</select>';
   h += '<div id="mnew" style="display:none"><label class="f">Nom de la mesure</label><input type="text" id="mn" maxlength="60" placeholder="ex. Squat 3RM"><div class="row2"><div><label class="f">Unité</label><input type="text" id="mu" maxlength="12" placeholder="kg, cm, reps, mm:ss"></div><div><label class="f">Meilleur si</label><select id="msn"><option value="hausse">augmente</option><option value="baisse">diminue</option><option value="neutre">neutre</option></select></div></div></div>';
   h += '<label class="f">Valeur <span id="mh" style="font-weight:400;color:var(--mut)"></span></label><input type="text" inputmode="decimal" id="mv" autocomplete="off">';
@@ -603,6 +609,12 @@ function openMesure(M, w) {
   h += '<div class="btns"><button class="btn ghost" id="cl">Annuler</button><button class="btn ok" id="sv">Enregistrer</button></div>';
   sheet(h);
   $('#cl').onclick = closeSheet;
+  $('#mcat').onchange = () => {
+    const c = $('#mcat').value, nc = c === '__newcat';
+    $('#mnewcat').style.display = nc ? 'block' : 'none';
+    $('#ms').innerHTML = nc ? '<option value="__new">＋ Nouvelle mesure…</option>' : optsFor(c);
+    $('#ms').onchange();
+  };
   $('#ms').onchange = () => {
     const v = $('#ms').value, t = list.find(x => x.nom === v);
     $('#mnew').style.display = v === '__new' ? 'block' : 'none';
@@ -612,7 +624,7 @@ function openMesure(M, w) {
     let nom = $('#ms').value;
     if (!nom) { alert('Choisis une mesure.'); return; }
     const b = { action: 'mesure', valeur: $('#mv').value, date: $('#md').value, commentaire: $('#mc2').value };
-    if (nom === '__new') { nom = $('#mn').value.trim(); b.unite = $('#mu').value.trim(); b.sens = $('#msn').value; if (!nom) { alert('Donne un nom à la mesure.'); return; } }
+    if (nom === '__new') { nom = $('#mn').value.trim(); b.unite = $('#mu').value.trim(); b.sens = $('#msn').value; b.categorie = $('#mcat').value === '__newcat' ? $('#mnc').value.trim() : $('#mcat').value; if (!nom) { alert('Donne un nom à la mesure.'); return; } }
     b.mesure = nom;
     if (!String(b.valeur).trim()) { alert('Indique la valeur.'); return; }
     if (w.coach) { b.coach = COACH; b.nom = w.nom; } else b.j = J;
