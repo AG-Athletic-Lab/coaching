@@ -51,6 +51,15 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .wnote b{display:block;font-size:13px;margin-bottom:3px}
 .wnote span{white-space:pre-wrap}
 .wnote em{color:var(--mut);font-style:normal}
+.pay{background:var(--card);border-radius:16px;padding:12px 14px;margin:12px 0 0;box-shadow:0 2px 12px rgba(0,0,0,.07);font-size:14px;border-left:5px solid #2a7}
+.pay b{display:block;font-size:13px;margin-bottom:3px}
+.pay.soon{border-left-color:#e90;background:#fff8ea}
+.pay.late{border-left-color:#c22;background:#fdeeee}
+.pay em{display:block;font-style:normal;font-weight:800;margin-top:3px}
+.cpay{border-radius:10px;padding:7px 10px;margin:6px 0;font-size:13px;background:#eef7f1}
+.cpay.soon{background:#fff3dc}.cpay.late{background:#fde3e3}
+.okmsg{background:#eef7f1;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.duo .ebtn{margin-top:0}
 .cnote{background:#fff6ec;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px;white-space:pre-wrap}
 .cyc{background:#0a0a0a;color:#fff;border-radius:16px;padding:12px 14px;margin:12px 0 0}
 .cyc b{display:block;font-size:14px;letter-spacing:.02em}
@@ -198,6 +207,15 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const fmt = iso => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); return d + ' ' + MOIS[m - 1]; };
 const fmtL = iso => { if (!iso) return ''; const d = new Date(iso + 'T12:00:00'); return ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'][d.getDay()] + ' ' + fmt(iso); };
+const fmtY = iso => iso ? fmt(iso) + ' ' + iso.slice(0, 4) : '';
+const lundiOf = iso => { const d = new Date(iso + 'T12:00:00'); return addDays(iso, -((d.getDay() + 6) % 7)); };
+const euros = m => (m === '' || m == null || isNaN(m)) ? '' : Number(m).toLocaleString('fr-FR', { minimumFractionDigits: Number(m) % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
+function payInfo(p) {
+  if (!p || (p.montant === '' && !p.echeance)) return null;
+  const t = new Date(); t.setHours(12, 0, 0, 0);
+  const j = p.echeance && /^\d{4}-\d{2}-\d{2}$/.test(p.echeance) ? Math.round((new Date(p.echeance + 'T12:00:00') - t) / 864e5) : null;
+  return { montant: euros(p.montant), date: p.echeance && j !== null ? fmtY(p.echeance) : (p.echeance || ''), jours: j, cls: j === null ? '' : (j < 0 ? 'late' : (j <= 7 ? 'soon' : '')) };
+}
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 const col = t => COL[String(t || '').toLowerCase()] || 'var(--autre)';
 
@@ -253,6 +271,10 @@ function render() {
     const t = [lab(W.cycle.cycle, 'Cycle'), lab(W.cycle.semaine, 'Semaine')].filter(Boolean).join(' · ');
     h += '<div class="cyc">' + (t ? '<b>' + esc(t) + '</b>' : '') + (W.cycle.desc ? '<span>' + esc(W.cycle.desc) + '</span>' : '') + '</div>';
   }
+  { const P = payInfo(D.paiement); if (P) {
+    const msg = P.jours === null ? '' : (P.jours < 0 ? 'Échéance dépassée, pense à régler ton programme 🙏' : (P.jours === 0 ? 'Échéance aujourd\'hui' : (P.jours <= 7 ? 'Échéance dans ' + P.jours + ' jour' + (P.jours > 1 ? 's' : '') : '')));
+    h += '<div class="pay ' + P.cls + '"><b>💳 Mon programme</b>' + [P.montant ? 'Montant : ' + esc(P.montant) : '', P.date ? 'Prochaine échéance : ' + esc(P.date) : ''].filter(Boolean).join(' · ') + (msg ? '<em>' + esc(msg) + '</em>' : '') + '</div>';
+  } }
   h += '<div class="wnote" id="wn"><b>📝 Ma note pour la semaine</b>' + (W.note ? '<span>' + esc(W.note) + '</span>' : '<em>Absence, déplacement, gêne… touche ici pour prévenir ton coach.</em>') + '</div>';
   if (D.suivi) {
     h += D.wellnessFait ? '<div class="wdone">✓ Wellness du jour rempli, merci !</div>'
@@ -542,13 +564,14 @@ function openEditSeance(c, s) {
   const isNew = !s;
   const all = new Set(); D.coaches.forEach(x => x.seances.forEach(y => (y.rows || []).forEach(r => r.exo && all.add(r.exo))));
   (D.biblio || []).forEach(n => all.add(n));
-  const rows = isNew ? [{}] : (s.rows || []).map(r => ({ bloc: r.bloc, exo: r.exo, series: r.series, reps: r.reps, tempo: r.tempo, charge: r.chargeBrute !== undefined ? r.chargeBrute : r.charge, repos: r.repos, notes: r.notes }));
+  let rows = isNew ? [{}] : rowsOf(s);
   const types = ['Muscu', 'Course', 'Vélo', 'Natation', 'Hybride', 'Autre'];
   const st = isNew ? { label: String(c.seances.length + 1), titre: '', type: 'Muscu', desc: '' } : { label: s.label, titre: s.titre || '', type: s.type || 'Muscu', desc: s.desc || '' };
   const F = [['bloc', 'Bloc'], ['series', 'Séries'], ['reps', 'Reps / durée'], ['tempo', 'Tempo'], ['charge', 'Charge (ex. 70%)'], ['repos', 'Repos']];
   const draw = () => {
     let h = '<h2>' + (isNew ? 'Nouvelle séance' : 'Modifier la séance') + '</h2><p>' + esc(c.nom) + ' · semaine du ' + esc(fmt(D.semaine)) + '</p>';
     h += '<datalist id="exl">' + [...all].sort().map(n => '<option value="' + esc(n) + '">').join('') + '</datalist>';
+    if (isNew && (D.types || []).length) h += '<label class="f">Partir d\'une séance type (facultatif)</label><select class="fs" id="es_st"><option value="">—</option>' + D.types.map((t, i) => '<option value="' + i + '"' + (st.src === i ? ' selected' : '') + '>' + esc(t.nom) + '</option>').join('') + '</select>';
     h += '<label class="f">Séance (jour ou n°)</label><input type="text" id="es_l" value="' + esc(st.label) + '">';
     h += '<label class="f">Titre</label><input type="text" id="es_t" value="' + esc(st.titre) + '">';
     h += '<label class="f">Type</label><select class="fs" id="es_y">' + types.map(t => '<option' + (t === st.type ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
@@ -562,6 +585,7 @@ function openEditSeance(c, s) {
     });
     h += '<button class="ebtn alt" id="es_add">＋ Ajouter un exercice</button>';
     h += '<div class="btns"><button class="btn ghost" id="es_cl">Annuler</button><button class="btn ok" id="es_sv">Enregistrer</button></div>';
+    h += '<div class="duo">' + (isNew ? '' : '<button class="ebtn alt" id="es_cp">📋 Copier vers…</button>') + '<button class="ebtn alt" id="es_ty"' + (isNew ? ' style="grid-column:1/3"' : '') + '>⭐ Enregistrer en séance type</button></div>';
     if (!isNew) h += '<button class="btn ghost" id="es_del" style="margin-top:10px;color:#a12">Supprimer la séance</button>';
     sheet(h);
     const grab = () => {
@@ -573,6 +597,14 @@ function openEditSeance(c, s) {
     document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { grab(); const i = +b.dataset.up; if (i > 0) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); });
     document.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { grab(); const i = +b.dataset.dn; if (i < rows.length - 1) [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; draw(); });
     $('#es_cl').onclick = closeSheet;
+    const cur = () => ({ label: st.label, titre: st.titre, type: st.type, desc: st.desc, rows: rows.filter(r => (r.exo || '').trim()).map(r => Object.assign({}, r)) });
+    if ($('#es_st')) $('#es_st').onchange = e => {
+      grab(); const t = D.types[+e.target.value]; if (!t) return;
+      st.src = +e.target.value; st.titre = t.titre || st.titre; st.type = types.includes(t.type) ? t.type : st.type; st.desc = t.desc || '';
+      rows = t.rows.map(r => Object.assign({}, r)); if (!rows.length) rows = [{}]; draw();
+    };
+    if ($('#es_cp')) $('#es_cp').onclick = () => { grab(); const x = cur(); if (!x.rows.length) return alert('Ajoute au moins un exercice.'); openCopy(c, [x]); };
+    $('#es_ty').onclick = () => { grab(); const x = cur(); if (!x.rows.length) return alert('Ajoute au moins un exercice.'); openSaveType(x, () => draw()); };
     const send = async (keep, btn) => {
       const body = { action: 'progEdit', coach: COACH, nom: c.nom, semaine: D.semaine, label: isNew ? '' : s.label, nouveauLabel: st.label, titre: st.titre, type: st.type, desc: st.desc, rows: keep ? rows.filter(r => (r.exo || '').trim()) : [] };
       if (keep && !st.label) { alert('Indique le jour ou le numéro de la séance.'); return; }
@@ -588,6 +620,62 @@ function openEditSeance(c, s) {
   draw();
 }
 
+function rowsOf(s) { return (s.rows || []).map(r => ({ bloc: r.bloc, exo: r.exo, series: r.series, reps: r.reps, tempo: r.tempo, charge: r.chargeBrute !== undefined ? r.chargeBrute : r.charge, repos: r.repos, notes: r.notes })); }
+
+// Copie d'une séance (list = [séance]) ou de toute la semaine (list = null) vers un coaché / une semaine
+function openCopy(c, list) {
+  const week = !list;
+  if (week) list = c.seances.map(s => ({ label: s.label, titre: s.titre || '', type: s.type || '', desc: s.desc || '', rows: rowsOf(s) }));
+  let h = '<h2>' + (week ? 'Copier la semaine' : 'Copier la séance') + '</h2><p>' + esc(c.nom) + ' · semaine du ' + esc(fmt(D.semaine)) + (week ? ' · ' + list.length + ' séance' + (list.length > 1 ? 's' : '') : '') + '</p>';
+  h += '<label class="f">Vers le coaché</label><select class="fs" id="cp_c">' + D.coaches.map(x => '<option' + (x.nom === c.nom ? ' selected' : '') + '>' + esc(x.nom) + '</option>').join('') + '</select>';
+  h += '<label class="f">Semaine (n\'importe quel jour, on prend le lundi)</label><input type="date" id="cp_w" value="' + addDays(D.semaine, 7) + '">';
+  if (!week) h += '<label class="f">Séance (jour ou n°)</label><input type="text" id="cp_l" value="' + esc(list[0].label) + '">';
+  h += '<div class="btns"><button class="btn ghost" id="cp_x">Annuler</button><button class="btn ok" id="cp_go">Copier</button></div>';
+  sheet(h);
+  $('#cp_x').onclick = closeSheet;
+  $('#cp_go').onclick = async () => {
+    const nom = $('#cp_c').value, w = $('#cp_w').value;
+    if (!w) return alert('Choisis une semaine.');
+    const sem = lundiOf(w), btn = $('#cp_go');
+    if (!week) list[0].label = $('#cp_l').value.trim();
+    if (!list[0].label) return alert('Indique le jour ou le numéro de la séance.');
+    btn.disabled = true; btn.textContent = '…';
+    const ok = [], ko = [];
+    for (const x of list) {
+      try { const r = await call('POST', { action: 'progEdit', coach: COACH, nom, semaine: sem, label: '', nouveauLabel: x.label, titre: x.titre, type: x.type, desc: x.desc, rows: x.rows }); if (r.error) throw new Error(r.error); ok.push(x.label); }
+      catch (e) { ko.push(e.message); }
+    }
+    let m = '<h2>Copie terminée</h2>';
+    if (ok.length) m += '<div class="okmsg">✓ ' + ok.length + ' séance' + (ok.length > 1 ? 's copiées' : ' copiée') + ' chez <b>' + esc(nom) + '</b>, semaine du ' + esc(fmt(sem)) + '.</div>';
+    if (ko.length) m += '<div class="cnote">Pas copié : ' + esc(ko.join(' · ')) + '</div>';
+    m += '<div class="btns"><button class="btn ghost" id="cp_ok">Fermer</button>' + (ok.length ? '<button class="btn ok" id="cp_see">Voir cette semaine</button>' : '') + '</div>';
+    sheet(m);
+    $('#cp_ok').onclick = () => { closeSheet(); if (sem === D.semaine) load(); };
+    if ($('#cp_see')) $('#cp_see').onclick = () => { closeSheet(); params.set('semaine', sem); history.replaceState(null, '', '?' + params.toString()); D = null; load(); };
+  };
+}
+
+function openSaveType(x, back) {
+  const names = (D.types || []).map(t => t.nom);
+  let h = '<h2>Enregistrer en séance type</h2><p>' + x.rows.length + ' exercice' + (x.rows.length > 1 ? 's' : '') + '. Tu pourras ensuite la choisir dans « ＋ Ajouter une séance » chez n\'importe quel coaché.</p>';
+  h += '<label class="f">Nom de la séance type</label><input type="text" id="ty_n" list="tyl" value="' + esc(x.titre || ('Séance ' + x.label)) + '"><datalist id="tyl">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist><div id="ty_w" class="lg"></div>';
+  h += '<div class="btns"><button class="btn ghost" id="ty_x">Retour</button><button class="btn ok" id="ty_go">Enregistrer</button></div>';
+  sheet(h);
+  const warn = () => { $('#ty_w').textContent = names.includes($('#ty_n').value.trim()) ? 'Ce nom existe déjà : la séance type sera remplacée.' : ''; };
+  $('#ty_n').oninput = warn; warn();
+  $('#ty_x').onclick = back;
+  $('#ty_go').onclick = async () => {
+    const nom = $('#ty_n').value.trim(); if (!nom) return alert('Donne un nom.');
+    const btn = $('#ty_go'); btn.disabled = true; btn.textContent = '…';
+    try {
+      const r = await call('POST', { action: 'typeSave', coach: COACH, nom, titre: x.titre, type: x.type, desc: x.desc, rows: x.rows }); if (r.error) throw new Error(r.error);
+      D.types = (D.types || []).filter(t => t.nom !== nom).concat([{ nom, titre: x.titre, type: x.type, desc: x.desc, rows: x.rows }]);
+      sheet('<h2>Séance type enregistrée</h2><div class="okmsg">⭐ « ' + esc(nom) + ' » est disponible dans « ＋ Ajouter une séance » pour tous tes coachés.</div><div class="btns"><button class="btn ghost" id="ty_b">Retour à la séance</button><button class="btn ok" id="ty_c">Fermer</button></div>');
+      $('#ty_b').onclick = back; $('#ty_c').onclick = closeSheet;
+    } catch (e) { alert('Échec : ' + e.message); btn.disabled = false; btn.textContent = 'Enregistrer'; }
+  };
+}
+
 function renderCoach() {
   $('#hello').textContent = 'Écran coach';
   $('#sub').textContent = 'Semaine du ' + fmt(D.semaine);
@@ -595,6 +683,7 @@ function renderCoach() {
   D.coaches.forEach(c => {
     const ok = c.prevues && c.faites === c.prevues;
     h += '<div class="cc"><h3>' + esc(c.nom) + '<span class="pill ' + (ok ? 'g' : (c.prevues ? 'o' : '')) + '">' + c.faites + '/' + c.prevues + ' séances</span></h3>';
+    { const P = payInfo(c.paiement); if (P) h += '<div class="cpay ' + P.cls + '">💳 ' + [P.montant, P.date ? 'échéance ' + P.date : ''].filter(Boolean).map(esc).join(' · ') + (P.jours !== null && P.jours < 0 ? ' · <b>en retard (' + (-P.jours) + ' j)</b>' : (P.cls === 'soon' ? ' · <b>bientôt</b>' : '')) + '</div>'; }
     if (c.note) h += '<div class="cnote">📝 <b>Note de la semaine :</b> ' + esc(c.note) + '</div>';
     c.seances.forEach((s, k) => {
       const key = 'sea:' + c.nom + ':' + s.label, o = OPEN[key];
@@ -603,6 +692,7 @@ function renderCoach() {
     });
     if (!c.seances.length) h += '<div class="li"><span>Aucune séance programmée</span></div>';
     h += '<button class="ebtn alt" data-edit="' + esc(c.nom) + '" data-k="-1">＋ Ajouter une séance</button>';
+    if (c.seances.length) h += '<button class="ebtn alt" data-cpw="' + esc(c.nom) + '">📋 Copier toute la semaine</button>';
     c.rpe.forEach(r => { h += '<div class="li"><span>RPE · ' + esc(r.seance) + '</span><span>' + esc(r.rpe) + ' × ' + esc(r.duree) + ' min = ' + esc(r.charge) + '</span></div>'; });
     if (c.suivi) {
       h += '<div class="li"><span>Wellness du jour</span><span>' + (c.wellnessAujourdhui ? '✓' : '—') + '</span></div>';
@@ -636,6 +726,7 @@ function renderCoach() {
     const c = D.coaches.find(x => x.nom === b.dataset.edit), k = +b.dataset.k;
     openEditSeance(c, k >= 0 ? c.seances[k] : null);
   });
+  document.querySelectorAll('[data-cpw]').forEach(b => b.onclick = () => openCopy(D.coaches.find(x => x.nom === b.dataset.cpw), null));
   const cm = nom => { const c = D.coaches.find(x => x.nom === nom); const m = c.mesures || { types: [], histo: {} }; if (!m.types.length) m.types = D.typesMesures || []; return m; };
   document.querySelectorAll('.mesbox').forEach(box => bindMes(box, cm, nom => ({ coach: true, nom: nom })));
 }
