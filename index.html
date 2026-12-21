@@ -47,6 +47,22 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .body{display:none;padding:0 14px 14px}
 .open .body{display:block}
 .desc{background:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:10px;white-space:pre-wrap}
+.cyc{background:#0a0a0a;color:#fff;border-radius:16px;padding:12px 14px;margin:12px 0 0}
+.cyc b{display:block;font-size:14px;letter-spacing:.02em}
+.cyc span{display:block;font-size:13px;opacity:.85;margin-top:3px;white-space:pre-wrap}
+.warm{background:#fff6ec;border-radius:12px;margin-bottom:10px;padding:0 12px}
+.warm summary{cursor:pointer;font-weight:800;font-size:14px;padding:10px 0;list-style:none}
+.warm summary::-webkit-details-marker{display:none}
+.warm summary:after{content:" ▾";color:var(--mut)}
+.warm[open] summary:after{content:" ▴"}
+.warm .wl{font-size:14px;padding:6px 0 8px;border-top:1px solid #f1e2d0}
+.warm .wl small{display:block;color:var(--mut);font-style:italic}
+.sets{margin-top:6px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.set{display:flex;gap:10px;align-items:center;font-size:14px;padding:7px 10px;border-top:1px solid var(--line)}
+.set:first-child{border-top:0}
+.set .sn{font-size:11px;font-weight:800;color:#fff;background:var(--c);border-radius:8px;padding:2px 7px;flex:none}
+.set .sr{font-weight:700;flex:1}
+.set .sc{font-weight:700;color:var(--c)}
 .ex{display:flex;gap:10px;padding:11px 0;border-top:1px solid var(--line)}
 .ex:first-of-type{border-top:0}
 .bl{width:30px;height:30px;border-radius:10px;background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c);font-weight:800;font-size:13px;display:grid;place-items:center;flex:none}
@@ -209,11 +225,16 @@ function render() {
   $('#sub').textContent = faites + '/' + W.seances.length + ' séances réalisées cette semaine';
   let h = tabsHtml() + '<div class="weeknav"><button id="pv" ' + (wi <= 0 ? 'disabled' : '') + '>‹</button><div class="w"><b>Semaine du ' + fmt(W.semaine) + '</b><span>au ' + fmt(addDays(W.semaine, 6)) + '</span></div><button id="nx" ' + (wi >= D.semaines.length - 1 ? 'disabled' : '') + '>›</button></div>';
   h += '<div class="prog"><div class="bar"><i style="width:' + (W.seances.length ? Math.round(100 * faites / W.seances.length) : 0) + '%"></i></div><span>' + faites + '/' + W.seances.length + '</span></div>';
+  if (W.cycle && (W.cycle.cycle || W.cycle.semaine || W.cycle.desc)) {
+    const lab = (v, w) => v ? (/^\d+$/.test(v) ? w + ' ' + v : v) : '';
+    const t = [lab(W.cycle.cycle, 'Cycle'), lab(W.cycle.semaine, 'Semaine')].filter(Boolean).join(' · ');
+    h += '<div class="cyc">' + (t ? '<b>' + esc(t) + '</b>' : '') + (W.cycle.desc ? '<span>' + esc(W.cycle.desc) + '</span>' : '') + '</div>';
+  }
   if (D.suivi) {
     h += D.wellnessFait ? '<div class="wdone">✓ Wellness du jour rempli, merci !</div>'
       : '<div class="wcard" id="wc"><div style="font-size:28px">⚡</div><div><b>Wellness du jour</b><span>30 secondes pour dire comment tu te sens</span></div><div class="go">›</div></div>';
   }
-  W.seances.forEach((s, i) => { h += card(s, i); });
+  W.seances.forEach((s, i) => { h += card(s, i, W.echauffement); });
   $('#app').innerHTML = h;
   bindTabs();
   $('#pv').onclick = () => { wi--; render(); };
@@ -223,11 +244,27 @@ function render() {
   document.querySelectorAll('[data-done]').forEach(b => b.onclick = () => openDone(+b.dataset.done));
 }
 
-function card(s, i) {
+function card(s, i, echo) {
   const done = s.retour && s.retour.fait, c = col(s.type);
   let h = '<div class="card ' + (done ? 'done' : '') + (!done && s.openByDefault ? ' open' : '') + '" style="--c:' + c + '"><div class="head"><div class="t"><div><span class="tag">' + esc(s.type) + '</span><span class="lab">' + esc(s.label) + '</span></div>' + (s.titre ? '<div class="ttl">' + esc(s.titre) + '</div>' : '') + '</div><div class="chk">' + (done ? '✓' : '') + '</div><div class="chev">›</div></div><div class="body">';
   if (s.desc) h += '<div class="desc">' + esc(s.desc) + '</div>';
+  if (echo && echo.length) {
+    h += '<details class="warm"><summary>🔥 Échauffement</summary>' + echo.map(e => {
+      const q = [e.series && e.reps ? e.series + ' × ' + e.reps : (e.reps || (e.series ? e.series + ' séries' : ''))].filter(Boolean).join('');
+      return '<div class="wl"><b>' + esc(e.exo) + '</b>' + (q ? ' · ' + esc(q) : '') + (e.notes ? '<small>' + esc(e.notes) + '</small>' : '') + '</div>';
+    }).join('') + '</details>';
+  }
   s.rows.forEach(r => {
+    const nS = /^\d+$/.test(r.series || '') ? +r.series : 0;
+    if (nS >= 1 && nS <= 15) {
+      const reps = r.reps ? (/^\d+(\s*[-à]\s*\d+)?$/.test(r.reps) ? r.reps + ' reps' : r.reps) : '';
+      const charge = r.charge && r.charge !== '-' ? r.charge : '';
+      let sets = '';
+      for (let k = 1; k <= nS; k++) sets += '<div class="set"><span class="sn">Série ' + k + '</span><span class="sr">' + esc(reps) + '</span>' + (charge ? '<span class="sc">' + esc(charge) + '</span>' : '') + '</div>';
+      const meta = [['Tempo', r.tempo], ['Repos', r.repos]].filter(m => m[1] && m[1] !== '-').map(m => '<span><em>' + m[0] + '</em>' + esc(m[1]) + '</span>').join('');
+      h += '<div class="ex"><div class="bl">' + esc(r.bloc || '•') + '</div><div style="flex:1;min-width:0"><div class="n">' + esc(r.exo) + '</div>' + (r.groupe ? '<div class="grp">🎯 ' + esc(r.groupe) + '</div>' : '') + '<div class="sets">' + sets + '</div>' + (meta ? '<div class="meta">' + meta + '</div>' : '') + (r.notes ? '<div class="note">' + esc(r.notes) + '</div>' : '') + '</div></div>';
+      return;
+    }
     const q = [r.series && r.reps ? r.series + ' × ' + r.reps : (r.reps || (r.series ? r.series + ' séries' : ''))].filter(Boolean).join('');
     const meta = [['Tempo', r.tempo], ['Charge', r.charge], ['Repos', r.repos]].filter(m => m[1] && m[1] !== '-').map(m => '<span><em>' + m[0] + '</em>' + esc(m[1]) + '</span>').join('');
     h += '<div class="ex"><div class="bl">' + esc(r.bloc || '•') + '</div><div style="flex:1;min-width:0"><div class="n">' + esc(r.exo) + '</div>' + (r.groupe ? '<div class="grp">🎯 ' + esc(r.groupe) + '</div>' : '') + (q ? '<div class="q">' + esc(q) + '</div>' : '') + (meta ? '<div class="meta">' + meta + '</div>' : '') + (r.notes ? '<div class="note">' + esc(r.notes) + '</div>' : '') + '</div></div>';
