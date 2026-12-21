@@ -646,7 +646,7 @@ function openCopy(c, list) {
       catch (e) { ko.push(e.message); }
     }
     let m = '<h2>Copie terminée</h2>';
-    if (ok.length) m += '<div class="okmsg">✓ ' + ok.length + ' séance' + (ok.length > 1 ? 's copiées' : ' copiée') + ' chez <b>' + esc(nom) + '</b>, semaine du ' + esc(fmt(sem)) + '.</div>';
+    if (ok.length) m += '<div class="okmsg">✓ ' + ok.length + ' séance' + (ok.length > 1 ? 's copiées' : ' copiée') + ' chez <b>' + esc(nom) + '</b>, semaine du ' + esc(fmt(sem)) + '</div>';
     if (ko.length) m += '<div class="cnote">Pas copié : ' + esc(ko.join(' · ')) + '</div>';
     m += '<div class="btns"><button class="btn ghost" id="cp_ok">Fermer</button>' + (ok.length ? '<button class="btn ok" id="cp_see">Voir cette semaine</button>' : '') + '</div>';
     sheet(m);
