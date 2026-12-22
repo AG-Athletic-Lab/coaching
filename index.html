@@ -675,10 +675,14 @@ function openEditSeance(c, s) {
   const isNew = !s;
   const all = new Set(); D.coaches.forEach(x => x.seances.forEach(y => (y.rows || []).forEach(r => r.exo && all.add(r.exo))));
   (D.biblio || []).forEach(n => all.add(n));
+  if (LIB) LIB.rows.forEach(x => x.v[0] && all.add(x.v[0]));
+  else loadLib().then(() => { if (!$('#es_sv')) return; LIB.rows.forEach(x => x.v[0] && all.add(x.v[0])); grab(); draw(); }).catch(() => {});
+  let newEx = null;
   let rows = isNew ? [{}] : rowsOf(s);
   const types = ['Muscu', 'Course', 'Vélo', 'Natation', 'Hybride', 'Autre'];
   const st = isNew ? { label: String(c.seances.length + 1), titre: '', type: 'Muscu', desc: '' } : { label: s.label, titre: s.titre || '', type: s.type || 'Muscu', desc: s.desc || '' };
   const F = [['bloc', 'Bloc'], ['series', 'Séries'], ['reps', 'Reps / durée'], ['tempo', 'Tempo'], ['charge', 'Charge (ex. 70%)'], ['repos', 'Repos']];
+  let grab = () => {};
   const draw = () => {
     let h = '<h2>' + (isNew ? 'Nouvelle séance' : 'Modifier la séance') + '</h2><p>' + esc(c.nom) + ' · semaine du ' + esc(fmt(D.semaine)) + '</p>';
     h += '<datalist id="exl">' + [...all].sort().map(n => '<option value="' + esc(n) + '">').join('') + '</datalist>';
@@ -694,16 +698,48 @@ function openEditSeance(c, s) {
       h += '<div class="g">' + F.slice(1).map(f => '<label class="mini"><span>' + f[1] + '</span><input type="text" data-f="' + f[0] + '" value="' + esc(r[f[0]] || '') + '"></label>').join('') + '</div>';
       h += '<label class="mini" style="margin-top:6px"><span>Consignes</span><input type="text" data-f="notes" value="' + esc(r.notes || '') + '"></label></div>';
     });
-    h += '<button class="ebtn alt" id="es_add">＋ Ajouter un exercice</button>';
+    h += '<div class="duo"><button class="ebtn alt" id="es_add">＋ Ajouter un exercice</button><button class="ebtn alt" id="es_nx">🆕 Créer un exercice</button></div>';
+    if (newEx) {
+      const cats = LIB ? [...new Set(LIB.rows.map(x => x.v[1]).filter(Boolean))].sort() : [];
+      h += '<div class="erow" id="nx"><div class="tl"><span>Nouvel exercice dans la bibliothèque</span></div>';
+      h += '<label class="mini" style="margin-top:6px"><span>Nom</span><input type="text" id="nx_n" maxlength="120" value="' + esc(newEx.n || '') + '"></label>';
+      h += '<label class="mini" style="margin-top:6px"><span>Catégorie (groupe musculaire)</span><input type="text" id="nx_c" list="nx_cl" maxlength="80" value="' + esc(newEx.c || '') + '"></label><datalist id="nx_cl">' + cats.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>';
+      h += '<label class="mini" style="margin-top:6px"><span>Lien de l\'image (facultatif)</span><input type="text" id="nx_i" value="' + esc(newEx.i || '') + '"></label>';
+      h += '<label class="mini" style="margin-top:6px"><span>Lien vidéo (facultatif)</span><input type="text" id="nx_v" value="' + esc(newEx.v || '') + '"></label>';
+      h += '<label class="mini" style="margin-top:6px"><span>Consignes d\'exécution (facultatif)</span><textarea id="nx_g" maxlength="3000">' + esc(newEx.g || '') + '</textarea></label>';
+      h += '<div class="btns"><button class="btn ghost" id="nx_x">Annuler</button><button class="btn ok" id="nx_ok">Ajouter à la bibliothèque</button></div></div>';
+    }
     h += '<div class="btns"><button class="btn ghost" id="es_cl">Annuler</button><button class="btn ok" id="es_sv">Enregistrer</button></div>';
     h += '<div class="duo">' + (isNew ? '' : '<button class="ebtn alt" id="es_cp">📋 Copier vers…</button>') + '<button class="ebtn alt" id="es_ty"' + (isNew ? ' style="grid-column:1/3"' : '') + '>⭐ Enregistrer en séance type</button></div>';
     if (!isNew) h += '<button class="btn ghost" id="es_del" style="margin-top:10px;color:#a12">Supprimer la séance</button>';
     sheet(h);
-    const grab = () => {
+    grab = () => {
+      if ($('#nx_n')) newEx = { n: $('#nx_n').value, c: $('#nx_c').value, i: $('#nx_i').value, v: $('#nx_v').value, g: $('#nx_g').value };
       st.label = $('#es_l').value.trim(); st.titre = $('#es_t').value; st.type = $('#es_y').value; st.desc = $('#es_d').value;
       document.querySelectorAll('.erow').forEach(e => { const r = rows[+e.dataset.i]; e.querySelectorAll('[data-f]').forEach(inp => r[inp.dataset.f] = inp.value); });
     };
     $('#es_add').onclick = () => { grab(); rows.push({}); draw(); };
+    $('#es_nx').onclick = () => { grab(); newEx = newEx || {}; draw(); $('#nx_n').focus(); };
+    if (newEx) {
+      $('#nx_x').onclick = () => { grab(); newEx = null; draw(); };
+      $('#nx_ok').onclick = async () => {
+        grab(); const n = newEx.n.trim(); if (!n) return alert('Indique le nom de l\'exercice.');
+        const btn = $('#nx_ok'); btn.disabled = true; btn.textContent = '…';
+        try {
+          if (!LIB) await loadLib();
+          if (LIB.rows.some(x => (x.v[0] || '').trim().toLowerCase() === n.toLowerCase())) throw new Error('« ' + n + ' » est déjà dans la bibliothèque');
+          const col = re => LIB.head.findIndex(x => re.test(x));
+          const vals = LIB.head.map(() => ''); vals[0] = n;
+          const put = (re, v) => { const i = col(re); if (i > 0 && v.trim()) vals[i] = v.trim(); };
+          put(/cat/i, newEx.c); put(/image|miniature/i, newEx.i); put(/vid/i, newEx.v); put(/consigne/i, newEx.g);
+          const x = await call('POST', { action: 'tableSet', coach: COACH, tab: 'Bibliothèque', ligne: 0, avant: [], values: vals });
+          if (x.error) throw new Error(x.error);
+          LIB = x; all.add(n);
+          const empty = rows.find(r => !(r.exo || '').trim()); if (empty) empty.exo = n; else rows.push({ exo: n });
+          newEx = null; draw(); load();
+        } catch (e) { alert('Échec : ' + e.message); btn.disabled = false; btn.textContent = 'Ajouter à la bibliothèque'; }
+      };
+    }
     document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { grab(); rows.splice(+b.dataset.rm, 1); draw(); });
     document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { grab(); const i = +b.dataset.up; if (i > 0) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); });
     document.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { grab(); const i = +b.dataset.dn; if (i < rows.length - 1) [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; draw(); });
@@ -730,6 +766,9 @@ function openEditSeance(c, s) {
   };
   draw();
 }
+
+let LIB = null;
+async function loadLib() { const r = await call('POST', { action: 'tableGet', coach: COACH, tab: 'Bibliothèque' }); if (r.error) throw new Error(r.error); LIB = r; return r; }
 
 function rowsOf(s) { return (s.rows || []).map(r => ({ bloc: r.bloc, exo: r.exo, series: r.series, reps: r.reps, tempo: r.tempo, charge: r.chargeBrute !== undefined ? r.chargeBrute : r.charge, repos: r.repos, notes: r.notes })); }
 
@@ -1520,7 +1559,7 @@ async function openRow(r) {
     try {
       const x = await call('POST', Object.assign({ action: 'tableSet', coach: COACH, tab: t, ligne: r ? r.ligne : 0, avant: r ? r.v : [] }, body));
       if (x.error) throw new Error(x.error === 'modifie' ? 'la ligne a changé dans le Sheet entre-temps, recharge et réessaie' : x.error === 'vide' ? 'la première case est obligatoire' : x.error);
-      const lib = TBL.lib; TBL = x; TBL.t = t; TBL.lib = lib; if (t === 'Cycles') CYC = x; closeSheet(); renderCoach();
+      const lib = TBL.lib; TBL = x; TBL.t = t; TBL.lib = lib; if (t === 'Cycles') CYC = x; if (t === 'Bibliothèque') LIB = x; closeSheet(); renderCoach();
       if (t === 'Types mesures' || t === 'Bibliothèque' || t === 'Échauffement' || t === 'Cycles') load();
     } catch (e) { alert('Échec : ' + e.message); btn.disabled = false; }
   };
