@@ -72,6 +72,9 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .li.act{cursor:pointer}.cobj{font-size:13px;margin:6px 0;background:#eef2ff;border-radius:10px;padding:7px 10px}
 .paybtn{border:0;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:800;background:#111;color:#fff}
 .cpay.soon{background:#fff3dc}.cpay.late{background:#fde3e3}
+.leave{position:sticky;bottom:0;background:#fff8e6;border:1px solid #f0c36d;border-radius:14px;padding:12px;margin-top:12px;box-shadow:0 -6px 20px rgba(0,0,0,.12)}
+.leave b{display:block;margin-bottom:8px;font-size:14px}.leave .btn{margin-top:6px}
+.draft{background:#fff8e6;border-radius:12px;padding:10px 12px;margin:8px 0 4px;font-size:14px}.draft .duo{margin-top:8px}
 .okmsg{background:#eef7f1;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.duo .ebtn{margin-top:0}
 .cnote{background:#fff6ec;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px;white-space:pre-wrap}
@@ -425,9 +428,11 @@ function card(s, i, echo) {
   return h + '</div></div></div>';
 }
 
-function sheet(html) { $('#sheet').innerHTML = html; $('#bg').classList.add('on'); }
-function closeSheet() { $('#bg').classList.remove('on'); }
-$('#bg').addEventListener('click', e => { if (e.target.id === 'bg') closeSheet(); });
+function sheet(html) { GUARD = null; $('#sheet').innerHTML = html; $('#bg').classList.add('on'); }
+let GUARD = null; // si défini : appelé à la place de la fermeture (brouillon à proposer)
+function closeSheet() { GUARD = null; $('#bg').classList.remove('on'); }
+$('#bg').addEventListener('click', e => { if (e.target.id === 'bg') { if (GUARD) GUARD(); else closeSheet(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && GUARD && GUARD.silent) GUARD.silent(); });
 function scale(id, n, cls, sel) { let h = '<div class="scale ' + (cls || '') + '" id="' + id + '">'; for (let i = 1; i <= n; i++) h += '<button type="button" data-v="' + i + '" class="' + (sel == i ? 'on' : '') + '">' + i + '</button>'; return h + '</div>'; }
 function bindScale(id) { document.querySelectorAll('#' + id + ' button').forEach(b => b.onclick = () => { document.querySelectorAll('#' + id + ' button').forEach(x => x.classList.remove('on')); b.classList.add('on'); }); }
 const val = id => { const b = document.querySelector('#' + id + ' .on'); return b ? +b.dataset.v : 0; };
@@ -679,6 +684,9 @@ function openEditSeance(c, s) {
   else loadLib().then(() => { if (!$('#es_sv')) return; LIB.rows.forEach(x => x.v[0] && all.add(x.v[0])); grab(); draw(); }).catch(() => {});
   let newEx = null;
   let rows = isNew ? [{}] : rowsOf(s);
+  const DK = 'brouillon|' + c.nom + '|' + D.semaine + '|' + (isNew ? '' : s.label);
+  let draft = null; try { draft = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) {}
+  let init = null;
   const types = ['Muscu', 'Course', 'Vélo', 'Natation', 'Hybride', 'Autre'];
   const st = isNew ? { label: String(c.seances.length + 1), titre: '', type: 'Muscu', desc: '' } : { label: s.label, titre: s.titre || '', type: s.type || 'Muscu', desc: s.desc || '' };
   const F = [['bloc', 'Bloc'], ['series', 'Séries'], ['reps', 'Reps / durée'], ['tempo', 'Tempo'], ['charge', 'Charge (ex. 70%)'], ['repos', 'Repos']];
@@ -687,6 +695,7 @@ function openEditSeance(c, s) {
     let h = '<h2>' + (isNew ? 'Nouvelle séance' : 'Modifier la séance') + '</h2><p>' + esc(c.nom) + ' · semaine du ' + esc(fmt(D.semaine)) + '</p>';
     h += '<datalist id="exl">' + [...all].sort().map(n => '<option value="' + esc(n) + '">').join('') + '</datalist>';
     if (isNew && (D.types || []).length) h += '<label class="f">Partir d\'une séance type (facultatif)</label><select class="fs" id="es_st"><option value="">—</option>' + D.types.map((t, i) => '<option value="' + i + '"' + (st.src === i ? ' selected' : '') + '>' + esc(t.nom) + '</option>').join('') + '</select>';
+    if (draft) h += '<div class="draft">📝 Brouillon non enregistré du ' + esc(new Date(draft.t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '<div class="duo"><button class="ebtn" id="dr_go">Reprendre</button><button class="ebtn alt" id="dr_no">Supprimer</button></div></div>';
     h += '<label class="f">Séance (jour ou n°)</label><input type="text" id="es_l" value="' + esc(st.label) + '">';
     h += '<label class="f">Titre</label><input type="text" id="es_t" value="' + esc(st.titre) + '">';
     h += '<label class="f">Type</label><select class="fs" id="es_y">' + types.map(t => '<option' + (t === st.type ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
@@ -743,8 +752,27 @@ function openEditSeance(c, s) {
     document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { grab(); rows.splice(+b.dataset.rm, 1); draw(); });
     document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { grab(); const i = +b.dataset.up; if (i > 0) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); });
     document.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { grab(); const i = +b.dataset.dn; if (i < rows.length - 1) [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; draw(); });
-    $('#es_cl').onclick = closeSheet;
     const cur = () => ({ label: st.label, titre: st.titre, type: st.type, desc: st.desc, rows: rows.filter(r => (r.exo || '').trim()).map(r => Object.assign({}, r)) });
+    const snap = () => JSON.stringify([cur(), rows.length]);
+    if (init === null) init = snap();
+    const saveDraft = () => { localStorage.setItem(DK, JSON.stringify({ t: Date.now(), st: { label: st.label, titre: st.titre, type: st.type, desc: st.desc }, rows })); };
+    const dirty = () => { grab(); return snap() !== init; };
+    GUARD = () => {
+      if (!dirty()) return closeSheet();
+      if ($('#lv')) return $('#lv').scrollIntoView({ behavior: 'smooth', block: 'end' });
+      const d = document.createElement('div'); d.className = 'leave'; d.id = 'lv';
+      d.innerHTML = '<b>Tu as des modifications non enregistrées.</b><button class="btn ok" id="lv_k">📝 Garder en brouillon et fermer</button><button class="btn ghost" id="lv_x">Fermer sans garder</button><button class="btn ghost" id="lv_c">Continuer la séance</button>';
+      $('#sheet').appendChild(d); d.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      $('#lv_k').onclick = () => { saveDraft(); closeSheet(); };
+      $('#lv_x').onclick = () => { localStorage.removeItem(DK); closeSheet(); };
+      $('#lv_c').onclick = () => d.remove();
+    };
+    GUARD.silent = () => { if (dirty()) saveDraft(); };
+    $('#es_cl').onclick = () => GUARD();
+    if (draft) {
+      $('#dr_go').onclick = () => { Object.assign(st, draft.st); rows = draft.rows && draft.rows.length ? draft.rows : [{}]; draft = null; draw(); };
+      $('#dr_no').onclick = () => { grab(); localStorage.removeItem(DK); draft = null; draw(); };
+    }
     if ($('#es_st')) $('#es_st').onchange = e => {
       grab(); const t = D.types[+e.target.value]; if (!t) return;
       st.src = +e.target.value; st.titre = t.titre || st.titre; st.type = types.includes(t.type) ? t.type : st.type; st.desc = t.desc || '';
@@ -758,7 +786,7 @@ function openEditSeance(c, s) {
       if (keep && !body.rows.length) { alert('Ajoute au moins un exercice.'); return; }
       if (keep && (isNew || st.label !== s.label) && c.seances.some(x => x.label === st.label)) { alert('Une séance « ' + st.label + ' » existe déjà cette semaine.'); return; }
       btn.disabled = true; btn.textContent = '…';
-      try { const r = await call('POST', body); if (r.error) throw new Error(r.error); closeSheet(); await load(); }
+      try { const r = await call('POST', body); if (r.error) throw new Error(r.error); localStorage.removeItem(DK); closeSheet(); await load(); }
       catch (e) { alert('Échec de l\'enregistrement : ' + e.message); btn.disabled = false; btn.textContent = keep ? 'Enregistrer' : 'Supprimer la séance'; }
     };
     $('#es_sv').onclick = () => { grab(); send(true, $('#es_sv')); };
