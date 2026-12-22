@@ -1024,11 +1024,13 @@ const RPE_SCALE = [
   [10, 'Maximal', 'Impossible d\'en faire plus.']];
 const rpeCol = n => ['#2e8b6a', '#2e8b6a', '#4c9a5e', '#7aa64a', '#a8a93a', '#d39b2a', '#e07f26', '#d9582a', '#c43d2a', '#a12020'][n - 1];
 function openRpeInfo() {
-  let h = '<h2>ⓘ Échelle RPE</h2><p>Le RPE, c\'est l\'effort que tu as ressenti, noté de 1 à 10. Après la séance, donne une note globale pour toute la séance (idéalement 15 à 30 min après), pas seulement pour la fin.</p>';
+  let h = '<h2>ⓘ Lire les intensités</h2><p>Dans tes séances, l\'intensité est parfois donnée en <b>RPE</b> (ex. « RPE 7 ») ou en <b>RIR</b> (ex. « RIR 2 ») plutôt qu\'en kilos ou en allure. C\'est l\'effort que tu dois viser : choisis la charge, l\'allure ou la vitesse qui te met à ce niveau.</p>';
+  h += '<h2 style="margin-top:8px">Échelle RPE (effort de 1 à 10)</h2><p>En musculation, le RPE se lit sur la série. En course ou en cardio, il se lit sur l\'effort du moment.</p>';
   h += '<table class="rpet">' + RPE_SCALE.map(r => '<tr><td style="background:' + rpeCol(r[0]) + '">' + r[0] + '</td><td><b>' + r[1] + '</b><small>' + r[2] + '</small></td></tr>').join('') + '</table>';
   h += '<h2 style="margin-top:8px">RIR : répétitions en réserve</h2><p>Le RIR, c\'est le nombre de répétitions que tu aurais encore pu faire avec une bonne technique à la fin de ta série. Quand le programme indique « RIR 2 », arrête la série quand il ne t\'en reste plus que 2 dans le réservoir.</p>';
   h += '<table class="rpet">' + [[0, 10, 'Échec : impossible d\'en faire une de plus.'], [1, 9, 'Il en restait 1.'], [2, 8, 'Il en restait 2.'], [3, 7, 'Il en restait 3.'], ['4+', '≤ 6', 'Il en restait 4 ou plus : la charge était légère.']].map(r => '<tr><td style="background:' + rpeCol(typeof r[1] === 'number' ? r[1] : 5) + '">' + r[0] + '</td><td><b>RIR ' + r[0] + ' ≈ RPE ' + r[1] + ' sur la série</b><small>' + r[2] + '</small></td></tr>').join('') + '</table>';
   h += '<p>Astuce : si tu fais plus de répétitions que prévu en gardant le RIR demandé, augmente un peu la charge la fois suivante. Si tu n\'y arrives pas, baisse-la.</p>';
+  if (D && D.suivi) h += '<h2 style="margin-top:8px">Ton RPE après la séance</h2><p>Quand tu valides une séance, note-la avec la même échelle, en une note globale pour toute la séance (idéalement 15 à 30 min après), pas seulement pour la fin.</p>';
   h += '<div class="btns"><button class="btn ok" id="ri_x">J\'ai compris</button></div>';
   sheet(h); $('#ri_x').onclick = closeSheet;
 }
