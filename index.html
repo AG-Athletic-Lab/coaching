@@ -240,6 +240,15 @@ select.fs{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:1
 <script>
 document.getElementById('yr').textContent = new Date().getFullYear();
 // ====== CONFIG ======
+const BUILD = '2026-12-22a'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
+(function () { // si une version plus récente est en ligne, recharge une fois avec une URL neuve (contourne le cache de GitHub Pages)
+  fetch(location.pathname + '?_b=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
+    const m = /const BUILD = '([^']+)'/.exec(t);
+    if (!m || m[1] === BUILD || sessionStorage.getItem('rl_' + m[1])) return;
+    sessionStorage.setItem('rl_' + m[1], '1');
+    const u = new URL(location.href); u.searchParams.set('_v', m[1]); location.replace(u.toString());
+  }).catch(() => {});
+})();
 const API = 'https://script.google.com/macros/s/AKfycbwVKf1r5PcA151UC7WyB3Z4rB4FQ8_FJahds7L0E3H6CjHzb8_tiBq7DQzQcWooT2W4qQ/exec'; // URL du déploiement Apps Script (se termine par /exec)
 // ====================
 const $ = s => document.querySelector(s);
