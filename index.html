@@ -68,6 +68,12 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .payset{border:0;background:transparent;font-size:14px;padding:2px 4px}
 .filt{display:flex;align-items:center;gap:8px;margin-bottom:10px}.filt span{font-weight:800;font-size:13px}.filt select{flex:1;padding:8px 10px;font-size:15px}
 .mrow{cursor:pointer}
+#cdw{position:absolute;right:16px;top:calc(18px + env(safe-area-inset-top));z-index:2;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:46%}
+#cdw #cd{position:static;max-width:100%}
+#inf{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:20px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
+.rpet{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 12px}.rpet td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}.rpet td:first-child{width:46px;text-align:center;font-weight:800;border-radius:8px;color:#fff}
+.rpet small{display:block;color:var(--mut);font-size:12px}
+.infb{background:none;border:0;font-size:15px;cursor:pointer;padding:0 4px;vertical-align:middle}
 #cd{position:absolute;right:16px;top:calc(18px + env(safe-area-inset-top));z-index:2;text-align:right;cursor:pointer;background:rgba(255,255,255,.12);border-radius:14px;padding:6px 10px;max-width:46%}
 #cd b{display:block;font-size:22px;line-height:1.1}#cd span{display:block;font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#cd .add{font-size:12px;font-weight:800;opacity:1}
 .ainfo{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:12.5px;color:var(--mut);min-height:22px}.ainfo span{background:var(--bg);border-radius:8px;padding:3px 7px;color:#111;font-weight:700}
@@ -462,7 +468,7 @@ function openDone(i) {
   let h = '<h2>' + esc(s.label) + (s.titre ? ' · ' + esc(s.titre) : '') + '</h2><p>Valide ta séance et laisse un mot à ton coach.</p>';
   h += '<label class="f">Jour de la séance</label><input type="date" id="dj" value="' + esc(r.jour || today) + '" max="' + today + '">';
   if (D.suivi) {
-    h += '<label class="f">Effort ressenti (RPE)</label>' + scale('rp', 10, 'r', 0) + '<div class="lg"><span>1 très facile</span><span>10 maximal</span></div>';
+    h += '<label class="f">Effort ressenti (RPE)</label><details class="warm"><summary>ⓘ Comment noter mon RPE ?</summary>' + RPE_SCALE.map(r => '<div class="wl"><b>' + r[0] + ' · ' + r[1] + '</b><small>' + r[2] + '</small></div>').join('') + '</details>' + scale('rp', 10, 'r', 0) + '<div class="lg"><span>1 très facile</span><span>10 maximal</span></div>';
     h += '<label class="f">Durée de la séance (minutes)</label><input type="number" id="du" inputmode="numeric" min="0" max="600" placeholder="ex. 60">';
   }
   h += '<label class="f">Commentaire (facultatif)</label><textarea id="cm" placeholder="Sensations, charges utilisées, douleurs…">' + esc(r.commentaire || '') + '</textarea>';
@@ -999,13 +1005,32 @@ function monitorHtml() {
 const daysTo = iso => { const t = new Date(); t.setHours(12, 0, 0, 0); return Math.round((new Date(iso + 'T12:00:00') - t) / 864e5); };
 const OBJ_TYPES = ['Course', 'Trail', 'Triathlon', 'HYROX', 'Compétition', 'Test', 'Autre'];
 function setCountdown() {
-  let el = $('#cd');
-  if (!el) { el = document.createElement('div'); el.id = 'cd'; document.querySelector('header').appendChild(el); }
-  if (COACH || !D) { el.style.display = 'none'; return; }
+  let w = $('#cdw'), el = $('#cd');
+  if (!w) { w = document.createElement('div'); w.id = 'cdw'; document.querySelector('header').appendChild(w); }
+  if (!el) { el = document.createElement('div'); el.id = 'cd'; }
+  if (el.parentNode !== w) w.appendChild(el);
+  if (!$('#inf')) { const b = document.createElement('button'); b.id = 'inf'; b.type = 'button'; b.textContent = 'ⓘ RPE · RIR'; b.onclick = openRpeInfo; w.appendChild(b); }
+  if (COACH || !D) { w.style.display = 'none'; return; }
+  w.style.display = 'flex';
   const O = D.objectifs || [], o = O[0];
   el.style.display = 'block';
   el.innerHTML = o ? '<b>' + (daysTo(o.date) === 0 ? 'Jour J' : 'J-' + daysTo(o.date)) + '</b><span>' + esc(o.titre || o.type) + '</span>' : '<span class="add">🎯 Objectif</span>';
   el.onclick = () => openObjectifs({ coach: false, nom: D.nom, list: O, done: l => { D.objectifs = l; setCountdown(); } });
+}
+const RPE_SCALE = [
+  [1, 'Très facile', 'Aucun effort, comme en marchant.'], [2, 'Facile', 'Tu pourrais continuer très longtemps.'], [3, 'Modéré', 'Respiration aisée, tu parles sans problème.'],
+  [4, 'Un peu soutenu', 'Tu sens l\'effort, tu parles encore facilement.'], [5, 'Soutenu', 'Tu parles par phrases courtes.'], [6, 'Difficile', 'Effort net, tu restes en contrôle.'],
+  [7, 'Très difficile', 'Tu parles avec peine, il faut rester concentré.'], [8, 'Très, très difficile', 'Tu tiens, mais plus pour longtemps.'], [9, 'Quasi maximal', 'Tu aurais pu en faire à peine plus.'],
+  [10, 'Maximal', 'Impossible d\'en faire plus.']];
+const rpeCol = n => ['#2e8b6a', '#2e8b6a', '#4c9a5e', '#7aa64a', '#a8a93a', '#d39b2a', '#e07f26', '#d9582a', '#c43d2a', '#a12020'][n - 1];
+function openRpeInfo() {
+  let h = '<h2>ⓘ Échelle RPE</h2><p>Le RPE, c\'est l\'effort que tu as ressenti, noté de 1 à 10. Après la séance, donne une note globale pour toute la séance (idéalement 15 à 30 min après), pas seulement pour la fin.</p>';
+  h += '<table class="rpet">' + RPE_SCALE.map(r => '<tr><td style="background:' + rpeCol(r[0]) + '">' + r[0] + '</td><td><b>' + r[1] + '</b><small>' + r[2] + '</small></td></tr>').join('') + '</table>';
+  h += '<h2 style="margin-top:8px">RIR : répétitions en réserve</h2><p>Le RIR, c\'est le nombre de répétitions que tu aurais encore pu faire avec une bonne technique à la fin de ta série. Quand le programme indique « RIR 2 », arrête la série quand il ne t\'en reste plus que 2 dans le réservoir.</p>';
+  h += '<table class="rpet">' + [[0, 10, 'Échec : impossible d\'en faire une de plus.'], [1, 9, 'Il en restait 1.'], [2, 8, 'Il en restait 2.'], [3, 7, 'Il en restait 3.'], ['4+', '≤ 6', 'Il en restait 4 ou plus : la charge était légère.']].map(r => '<tr><td style="background:' + rpeCol(typeof r[1] === 'number' ? r[1] : 5) + '">' + r[0] + '</td><td><b>RIR ' + r[0] + ' ≈ RPE ' + r[1] + ' sur la série</b><small>' + r[2] + '</small></td></tr>').join('') + '</table>';
+  h += '<p>Astuce : si tu fais plus de répétitions que prévu en gardant le RIR demandé, augmente un peu la charge la fois suivante. Si tu n\'y arrives pas, baisse-la.</p>';
+  h += '<div class="btns"><button class="btn ok" id="ri_x">J\'ai compris</button></div>';
+  sheet(h); $('#ri_x').onclick = closeSheet;
 }
 function objLine(o) { const j = daysTo(o.date); return '<b>' + (j === 0 ? 'Jour J' : 'J-' + j) + '</b> · ' + esc(o.titre || o.type) + ' <small>(' + esc(o.type) + ', ' + esc(fmtY(o.date)) + ')</small>'; }
 function openObjectifs(ctx) {
@@ -1036,7 +1061,7 @@ function openLibre() {
   h += '<div class="row2"><div><label class="f">Date</label><input type="date" id="lb_d" value="' + today_() + '" max="' + today_() + '"></div><div><label class="f">Type</label><select class="fs" id="lb_y">' + LIBRE_TYPES.map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
   h += '<label class="f">Précision (facultatif)</label><input type="text" id="lb_t" maxlength="60" placeholder="ex. match de foot, sortie vélo">';
   h += '<label class="f">Durée (minutes)</label><input type="number" id="lb_du" inputmode="numeric" min="1" max="900" placeholder="ex. 60">';
-  h += '<label class="f">Effort ressenti (RPE)</label>' + scale('lb_r', 10, 'r', 0) + '<div class="lg"><span>1 très facile</span><span>10 maximal</span></div>';
+  h += '<label class="f">Effort ressenti (RPE)</label><details class="warm"><summary>ⓘ Comment noter mon RPE ?</summary>' + RPE_SCALE.map(r => '<div class="wl"><b>' + r[0] + ' · ' + r[1] + '</b><small>' + r[2] + '</small></div>').join('') + '</details>' + scale('lb_r', 10, 'r', 0) + '<div class="lg"><span>1 très facile</span><span>10 maximal</span></div>';
   h += '<label class="f">Commentaire (facultatif)</label><textarea id="lb_c" maxlength="1000"></textarea>';
   h += '<div class="btns"><button class="btn ghost" id="lb_x">Annuler</button><button class="btn ok" id="lb_ok">Enregistrer</button></div>';
   sheet(h); bindScale('lb_r');
