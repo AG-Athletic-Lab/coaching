@@ -8,8 +8,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="AG Lab">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=2">
+<link rel="shortcut icon" href="favicon.ico?v=2">
+<link rel="manifest" href="manifest.webmanifest?v=2">
+<meta name="application-name" content="AG Lab">
 <title>AG Athletic Lab</title>
 <style>
 :root{--navy:#0a0a0a;--navy2:#000;--blue:#111;--orange:#111;--bg:#f1f1f1;--card:#fff;--ink:#141414;--mut:#6f6f6f;--line:#e4e4e4;--ok:#16a870;
@@ -111,6 +115,8 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .zimg{width:100%;border-radius:12px}
 .ex .cons{font-size:12.5px;color:#333;background:#f6f6f2;border-radius:8px;padding:6px 8px;margin-top:5px;white-space:pre-wrap}
 .ex .demo{display:inline-block;margin-top:5px;font-size:12px;font-weight:800;color:#c4302b;text-decoration:none;border:1.5px solid #f0c9c7;border-radius:20px;padding:3px 10px}
+.ex .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.ex .mtag{display:inline-block;font-size:11px;font-weight:800;border-radius:20px;padding:2px 8px;background:#fff1e0;color:#a14d00}.ex .mtag.lat{background:#e8f0ff;color:#1d4ed8}
+.ex .mexp{font-size:12px;color:var(--mut);margin-top:4px;line-height:1.35}
 .ex .grp{display:inline-block;font-size:11px;font-weight:700;color:var(--mut);background:var(--bg);border-radius:20px;padding:2px 8px;margin-top:3px}
 .ex .q{font-size:14px;margin-top:2px;font-weight:700;color:var(--c)}
 .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -352,7 +358,20 @@ function thumbHtml(r) {
   return img ? '<img class="thumb" src="' + esc(img) + '" alt="' + esc(r.exo) + '" loading="lazy" data-zoom="' + esc(img) + '" onerror="this.remove()">' : '';
 }
 const nSeries = r => { const n = /^\d+$/.test(r.series || '') ? +r.series : 0; return n >= 1 && n <= 15 ? n : 0; };
-const repsTxt = r => r.reps ? (/^\d+(\s*[-à]\s*\d+)?$/.test(r.reps) ? r.reps + ' reps' : r.reps) : '';
+const LATS = ['Par côté', 'Alterné', 'Côté gauche', 'Côté droit'];
+const CRENEAUX = ['Matin', 'Midi', 'Après-midi', 'Soir'];
+const latSuf = r => ({ 'Par côté': ' / côté', 'Alterné': ' (alterné G/D)', 'Côté gauche': ' · côté gauche', 'Côté droit': ' · côté droit' })[r.lat] || '';
+const repsTxt = r => r.reps ? (/^\d+(\s*[-à]\s*\d+)?$/.test(r.reps) ? r.reps + ' reps' : r.reps) + latSuf(r) : '';
+const methOf = r => { const m = String(r.methode || '').trim(); if (!m || /^normal$/i.test(m)) return null; return (D.methodes || []).find(x => x.nom.toLowerCase() === m.toLowerCase()) || { nom: m, principe: '' }; };
+const LATX = { 'Par côté': 'Fais toutes les répétitions d\'un côté, puis de l\'autre.', 'Alterné': 'Alterne gauche et droite à chaque répétition.' };
+function tagsHtml(r) {
+  const m = methOf(r); let t = '';
+  if (m) t += '<span class="mtag">⚡ ' + esc(m.nom) + '</span>';
+  if (r.lat) t += '<span class="mtag lat">↔ ' + esc(r.lat) + '</span>';
+  if (!t) return '';
+  const x = [m && m.principe ? m.principe : '', LATX[r.lat] || ''].filter(Boolean).join(' ');
+  return '<div class="tags">' + t + '</div>' + (x ? '<div class="mexp">' + esc(x) + '</div>' : '');
+}
 const chargeTxt = r => r.charge && r.charge !== '-' ? r.charge : '';
 const metaHtml = L => { const m = L.filter(x => x[1] && x[1] !== '-').map(x => '<span><em>' + x[0] + '</em>' + esc(x[1]) + '</span>').join(''); return m ? '<div class="meta">' + m + '</div>' : ''; };
 // Enchaînements : lignes consécutives du même bloc (« 1 » et « 1 », ou « A1 » et « A2 »)
@@ -365,13 +384,13 @@ function groupRows(rows) {
 // Un exercice : miniature à gauche, texte à droite. full = séries détaillées dessous (exercice seul)
 function exHtml(r, badge, full) {
   const th = thumbHtml(r), n = nSeries(r);
-  let body = '<div class="n">' + (th ? '<span class="blt">' + esc(badge) + '</span>' : '') + esc(r.exo) + '</div>' + (r.groupe ? '<div class="grp">🎯 ' + esc(r.groupe) + '</div>' : '') + demoHtml(r);
+  let body = '<div class="n">' + (th ? '<span class="blt">' + esc(badge) + '</span>' : '') + esc(r.exo) + '</div>' + (r.groupe ? '<div class="grp">🎯 ' + esc(r.groupe) + '</div>' : '') + tagsHtml(r) + demoHtml(r);
   if (full && n) {
     let sets = '';
     for (let k = 1; k <= n; k++) sets += '<div class="set"><span class="sn">Série ' + k + '</span><span class="sr">' + esc(repsTxt(r)) + '</span>' + (chargeTxt(r) ? '<span class="sc">' + esc(chargeTxt(r)) + '</span>' : '') + '</div>';
     body += '<div class="sets">' + sets + '</div>' + metaHtml([['Tempo', r.tempo], ['Repos', r.repos]]);
   } else if (full) {
-    const q = r.series && r.reps ? r.series + ' × ' + r.reps : (r.reps || (r.series ? r.series + ' séries' : ''));
+    const q = (r.series && r.reps ? r.series + ' × ' + r.reps : (r.reps || (r.series ? r.series + ' séries' : ''))) + (r.reps ? latSuf(r) : '');
     body += (q ? '<div class="q">' + esc(q) + '</div>' : '') + metaHtml([['Tempo', r.tempo], ['Charge', r.charge], ['Repos', r.repos]]);
   } else {
     body += metaHtml([['Tempo', r.tempo]]);
@@ -671,7 +690,8 @@ function seanceDetail(s) {
   if (s.type) h += '<div class="dd"><b>' + esc(s.type) + '</b>' + (s.desc ? ' · ' + esc(s.desc) : '') + '</div>';
   (s.rows || []).forEach(r => {
     const q = [r.series && r.reps ? r.series + ' × ' + r.reps : (r.reps || (r.series ? r.series + ' séries' : '')), r.charge, r.tempo && r.tempo !== '-' ? 'tempo ' + r.tempo : '', r.repos && r.repos !== '-' ? 'repos ' + r.repos : ''].filter(x => x && x !== '-').join(' · ');
-    h += '<div class="dr">' + (r.bloc ? '<small>' + esc(r.bloc) + '</small> ' : '') + '<b>' + esc(r.exo) + '</b>' + (q ? '<br>' + esc(q) : '') + (r.notes ? '<br><i>' + esc(r.notes) + '</i>' : '') + '</div>';
+    const mt = [methOf(r) ? '⚡ ' + methOf(r).nom : '', r.lat ? '↔ ' + r.lat : ''].filter(Boolean).join(' · ');
+    h += '<div class="dr">' + (r.bloc ? '<small>' + esc(r.bloc) + '</small> ' : '') + '<b>' + esc(r.exo) + '</b>' + (q ? '<br>' + esc(q) : '') + (mt ? '<br><small>' + esc(mt) + '</small>' : '') + (r.notes ? '<br><i>' + esc(r.notes) + '</i>' : '') + '</div>';
   });
   return h || '<div class="dd">Aucun exercice.</div>';
 }
@@ -689,6 +709,7 @@ function openEditSeance(c, s) {
   let init = null;
   const types = ['Muscu', 'Course', 'Vélo', 'Natation', 'Hybride', 'Autre'];
   const st = isNew ? { label: String(c.seances.length + 1), titre: '', type: 'Muscu', desc: '' } : { label: s.label, titre: s.titre || '', type: s.type || 'Muscu', desc: s.desc || '' };
+  const splitLab = l => { const m = /^(.*?)\s*·\s*(Matin|Midi|Après-midi|Soir)$/.exec(l || ''); return m ? [m[1], m[2]] : [l || '', '']; };
   const F = [['bloc', 'Bloc'], ['series', 'Séries'], ['reps', 'Reps / durée'], ['tempo', 'Tempo'], ['charge', 'Charge (ex. 70%)'], ['repos', 'Repos']];
   let grab = () => {};
   const draw = () => {
@@ -696,7 +717,9 @@ function openEditSeance(c, s) {
     h += '<datalist id="exl">' + [...all].sort().map(n => '<option value="' + esc(n) + '">').join('') + '</datalist>';
     if (isNew && (D.types || []).length) h += '<label class="f">Partir d\'une séance type (facultatif)</label><select class="fs" id="es_st"><option value="">—</option>' + D.types.map((t, i) => '<option value="' + i + '"' + (st.src === i ? ' selected' : '') + '>' + esc(t.nom) + '</option>').join('') + '</select>';
     if (draft) h += '<div class="draft">📝 Brouillon non enregistré du ' + esc(new Date(draft.t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '<div class="duo"><button class="ebtn" id="dr_go">Reprendre</button><button class="ebtn alt" id="dr_no">Supprimer</button></div></div>';
-    h += '<label class="f">Séance (jour ou n°)</label><input type="text" id="es_l" value="' + esc(st.label) + '">';
+    const LB = splitLab(st.label);
+    h += '<div class="g2"><div><label class="f">Séance (jour ou n°)</label><input type="text" id="es_l" list="es_jl" value="' + esc(LB[0]) + '"><datalist id="es_jl">' + ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'].map(j => '<option value="' + j + '">').join('') + '</datalist></div>';
+    h += '<div><label class="f">Créneau</label><select class="fs" id="es_cr"><option value="">—</option>' + CRENEAUX.map(x => '<option' + (x === LB[1] ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div></div>';
     h += '<label class="f">Titre</label><input type="text" id="es_t" value="' + esc(st.titre) + '">';
     h += '<label class="f">Type</label><select class="fs" id="es_y">' + types.map(t => '<option' + (t === st.type ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
     h += '<label class="f">Description (facultatif)</label><textarea id="es_d">' + esc(st.desc) + '</textarea>';
@@ -705,6 +728,8 @@ function openEditSeance(c, s) {
       h += '<div class="erow" data-i="' + i + '"><div class="tl"><span>Exercice ' + (i + 1) + '</span><span><button data-up="' + i + '">↑</button><button data-dn="' + i + '">↓</button><button data-rm="' + i + '">✕</button></span></div>';
       h += '<div class="g2" style="margin-top:6px"><label class="mini"><span>Bloc</span><input type="text" data-f="bloc" value="' + esc(r.bloc || '') + '"></label><label class="mini"><span>Exercice</span><input type="text" list="exl" data-f="exo" placeholder="Bibliothèque" value="' + esc(r.exo || '') + '"></label></div>';
       h += '<div class="g">' + F.slice(1).map(f => '<label class="mini"><span>' + f[1] + '</span><input type="text" data-f="' + f[0] + '" value="' + esc(r[f[0]] || '') + '"></label>').join('') + '</div>';
+      h += '<div class="g2" style="margin-top:6px"><label class="mini"><span>Méthode</span><select class="fs" data-f="methode"><option value="">Normale</option>' + [...new Set((D.methodes || []).map(m => m.nom).filter(n => !/^normal$/i.test(n)).concat(r.methode ? [r.methode] : []))].map(n => '<option' + (n === r.methode ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></label>';
+      h += '<label class="mini"><span>Latéralité</span><select class="fs" data-f="lat"><option value="">Bilatéral</option>' + LATS.concat(r.lat && !LATS.includes(r.lat) ? [r.lat] : []).map(n => '<option' + (n === r.lat ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></label></div>';
       h += '<label class="mini" style="margin-top:6px"><span>Consignes</span><input type="text" data-f="notes" value="' + esc(r.notes || '') + '"></label></div>';
     });
     h += '<div class="duo"><button class="ebtn alt" id="es_add">＋ Ajouter un exercice</button><button class="ebtn alt" id="es_nx">🆕 Créer un exercice</button></div>';
@@ -724,7 +749,7 @@ function openEditSeance(c, s) {
     sheet(h);
     grab = () => {
       if ($('#nx_n')) newEx = { n: $('#nx_n').value, c: $('#nx_c').value, i: $('#nx_i').value, v: $('#nx_v').value, g: $('#nx_g').value };
-      st.label = $('#es_l').value.trim(); st.titre = $('#es_t').value; st.type = $('#es_y').value; st.desc = $('#es_d').value;
+      st.label = $('#es_l').value.trim() + ($('#es_cr').value && $('#es_l').value.trim() ? ' · ' + $('#es_cr').value : ''); st.titre = $('#es_t').value; st.type = $('#es_y').value; st.desc = $('#es_d').value;
       document.querySelectorAll('.erow').forEach(e => { const r = rows[+e.dataset.i]; e.querySelectorAll('[data-f]').forEach(inp => r[inp.dataset.f] = inp.value); });
     };
     $('#es_add').onclick = () => { grab(); rows.push({}); draw(); };
@@ -798,7 +823,7 @@ function openEditSeance(c, s) {
 let LIB = null;
 async function loadLib() { const r = await call('POST', { action: 'tableGet', coach: COACH, tab: 'Bibliothèque' }); if (r.error) throw new Error(r.error); LIB = r; return r; }
 
-function rowsOf(s) { return (s.rows || []).map(r => ({ bloc: r.bloc, exo: r.exo, series: r.series, reps: r.reps, tempo: r.tempo, charge: r.chargeBrute !== undefined ? r.chargeBrute : r.charge, repos: r.repos, notes: r.notes })); }
+function rowsOf(s) { return (s.rows || []).map(r => ({ bloc: r.bloc, exo: r.exo, series: r.series, reps: r.reps, tempo: r.tempo, charge: r.chargeBrute !== undefined ? r.chargeBrute : r.charge, repos: r.repos, notes: r.notes, methode: r.methode || '', lat: r.lat || '' })); }
 
 // Copie d'une séance (list = [séance]) ou de toute la semaine (list = null) vers un coaché / une semaine
 function openCopy(c, list) {
@@ -1412,6 +1437,7 @@ let TBL = null, TQ = '';
 const ZTYPES = { FC: ['%FCmax', '%FCR'], Allure: ['%VMA'], Puissance: ['%FTP'] };
 const TABLES = [
   { t: 'Bibliothèque', ic: '🏋️', d: 'Exercices, catégorie, miniature, vidéo et consignes' },
+  { t: 'Méthodes', ic: '⚡', d: 'Dropset, cluster, rest-pause… et leur principe affiché au coaché' },
   { t: 'Types mesures', lab: 'Types de données', ic: '📏', d: 'Données proposées (unité, qui peut saisir, sens favorable)' },
   { t: 'Échauffement', ic: '🔥', d: 'Échauffement général ou propre à un coaché' },
   { t: 'Cycles', ic: '🗓️', d: 'Bandeau de cycle affiché sous la semaine' },
