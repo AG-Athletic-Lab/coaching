@@ -87,7 +87,8 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .draft{background:#fff8e6;border-radius:12px;padding:10px 12px;margin:8px 0 4px;font-size:14px}.draft .duo{margin-top:8px}
 .vtw{overflow-x:auto;margin:6px 0}.vt{border-collapse:separate;border-spacing:3px;font-size:13px;min-width:100%}.vt th{font-size:11px;color:var(--mut);font-weight:700;padding:2px 4px;white-space:nowrap}.vt td{text-align:center;border-radius:8px;padding:5px 6px;white-space:nowrap}.vt td:first-child{text-align:left;font-weight:700;background:none;padding-left:0}
 .vt td small{display:block;font-size:10px;color:var(--mut)}.vt .v0{color:#bbb}.vt .vl{background:#fde7c8}.vt .vo{background:#d6f0e0}.vt .vh{background:#f8d0cc}.vt .vtr{font-size:16px;font-weight:800}
-.vrng{font-size:13px;margin:8px 0}.vrng{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.vrng input{width:64px!important;display:inline-block!important;margin:0!important;padding:5px 6px!important;font-size:15px;border:1.5px solid var(--line);border-radius:8px}
+.vrng{font-size:13px;margin:8px 0}.vt td.vg{cursor:pointer}.vt .vgi{font-size:11px;color:var(--mut)}.vt td.vg small{display:block;font-size:10px;color:#1d4ed8;font-weight:700}
+.vrng{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.vrng input{width:64px!important;display:inline-block!important;margin:0!important;padding:5px 6px!important;font-size:15px;border:1.5px solid var(--line);border-radius:8px}
 .okmsg{background:#eef7f1;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.duo .ebtn{margin-top:0}
 .cnote{background:#fff6ec;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px;white-space:pre-wrap}
@@ -243,7 +244,7 @@ select.fs{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:1
 <script>
 document.getElementById('yr').textContent = new Date().getFullYear();
 // ====== CONFIG ======
-const BUILD = '2026-12-24c'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
+const BUILD = '2026-12-24d'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
 (function () { // si une version plus récente est en ligne, recharge une fois avec une URL neuve (contourne le cache de GitHub Pages)
   fetch(location.pathname + '?_b=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = /const BUILD = '([^']+)'/.exec(t);
@@ -553,8 +554,11 @@ function chartSvg(o) {
 }
 const dm = iso => iso.slice(8) + '/' + iso.slice(5, 7);
 // Séries hebdo par groupe musculaire (catégorie de la Bibliothèque), prévues et réalisées
-const volRange = () => { const r = D && D.volRange; return r && r[1] > r[0] ? r : [10, 20]; };
-function volumeHtml(m) {
+const volCfg = () => { let r = D && D.volRange; if (Array.isArray(r)) r = { def: r, sp: {} }; if (!r || !r.def || !(r.def[1] > r.def[0])) r = { def: [10, 20], sp: (r && r.sp) || {} }; r.sp = r.sp || {}; return r; };
+const volRange = () => volCfg().def;
+const volKey = (nom, g) => nom + '|' + String(g || '').trim().toLowerCase();
+const volOf = (nom, g) => volCfg().sp[volKey(nom, g)] || null;
+function volumeHtml(m, nom) {
   const S = (m && m.semaines || []).filter(w => w.volume);
   if (!S.length) return '<div class="li"><span>Calcul bientôt disponible.</span></div>';
   const first = S.findIndex(w => w.volume.length);
@@ -562,21 +566,37 @@ function volumeHtml(m) {
   const W = S.slice(Math.max(first, S.length - 8)), R = volRange();
   const G = {}; W.forEach((w, i) => w.volume.forEach(v => { const k = v.g.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); const x = G[k] = G[k] || { g: v.g, w: {}, tot: 0 }; x.w[i] = v; x.tot += v.p; }));
   const rows = Object.values(G).sort((a, b) => b.tot - a.tot);
-  const cls = n => !n ? 'v0' : n < R[0] ? 'vl' : n > R[1] ? 'vh' : 'vo';
+  const cls = (n, Q) => !n ? 'v0' : n < Q[0] ? 'vl' : n > Q[1] ? 'vh' : 'vo';
   let h = '<div class="vtw"><table class="vt"><tr><th>Groupe</th>' + W.map(w => '<th>' + esc(dm(w.semaine)) + '</th>').join('') + '<th>Tend.</th></tr>';
   rows.forEach(r => {
     const P = i => r.w[i] ? r.w[i].p : 0, last = P(W.length - 1), prev = []; for (let i = Math.max(0, W.length - 5); i < W.length - 1; i++) prev.push(P(i));
     const pm = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : 0;
     const tr = !pm ? '' : last > pm * 1.1 ? '↗' : last < pm * 0.9 ? '↘' : '→';
-    h += '<tr><td>' + esc(r.g) + '</td>' + W.map((w, i) => { const v = r.w[i]; return '<td class="' + cls(v ? v.p : 0) + '">' + (v ? '<b>' + v.p + '</b>' + (v.f !== v.p ? '<small>' + v.f + ' faites</small>' : '') : '–') + '</td>'; }).join('') + '<td class="vtr">' + tr + '</td></tr>';
+    const own = volOf(nom, r.g), Q = own || R;
+    h += '<tr><td class="vg" data-vg="' + esc(r.g) + '">' + esc(r.g) + ' <span class="vgi">✎</span>' + (own ? '<small>🎯 ' + own[0] + '–' + own[1] + '</small>' : '') + '</td>' + W.map((w, i) => { const v = r.w[i]; return '<td class="' + cls(v ? v.p : 0, Q) + '">' + (v ? '<b>' + v.p + '</b>' + (v.f !== v.p ? '<small>' + v.f + ' faites</small>' : '') : '–') + '</td>'; }).join('') + '<td class="vtr">' + tr + '</td></tr>';
   });
   h += '</table></div>';
   h += '<div class="lgd"><span><s style="background:#fde7c8"></s>sous la plage</span><span><s style="background:#d6f0e0"></s>dans la plage</span><span><s style="background:#f8d0cc"></s>au-dessus</span></div>';
-  h += '<div class="vrng">Plage visée par semaine : <input type="number" id="vr0" min="0" value="' + R[0] + '"> à <input type="number" id="vr1" min="1" value="' + R[1] + '"> séries</div>';
-  h += '<div class="lg">Séries prévues au programme (nombre de la colonne Séries, chaque exercice d\'un superset compte pour son groupe). En dessous, celles des séances marquées réalisées quand c\'est différent. Tendance = semaine en cours vs moyenne des 4 précédentes.</div>';
+  h += '<div class="vrng">Plage générale par semaine : <input type="number" id="vr0" min="0" value="' + R[0] + '"> à <input type="number" id="vr1" min="1" value="' + R[1] + '"> séries</div>';
+  h += '<div class="lg">Séries prévues au programme (nombre de la colonne Séries, chaque exercice d\'un superset compte pour son groupe). En dessous, celles des séances marquées réalisées quand c\'est différent. Tendance = semaine en cours vs moyenne des 4 précédentes. Touche un groupe pour lui donner une plage propre à ce sportif (🎯).</div>';
   return h;
 }
-document.addEventListener('change', e => { if (e.target.id === 'vr0' || e.target.id === 'vr1') { const a = +$('#vr0').value, b = +$('#vr1').value; if (b > a && a >= 0) { D.volRange = [a, b]; call('POST', { action: 'volSet', coach: COACH, min: a, max: b }).then(r => { if (r.error) alert('Plage non enregistrée : ' + r.error); }).catch(err => alert('Plage non enregistrée : ' + err.message)); const c = D.coaches.find(x => x.nom === FILT); if (c && $('#volbox')) $('#volbox').innerHTML = volumeHtml(c.monitoring); } } });
+document.addEventListener('change', e => { if (e.target.id === 'vr0' || e.target.id === 'vr1') { const a = +$('#vr0').value, b = +$('#vr1').value; if (b > a && a >= 0) { const cf = volCfg(); cf.def = [a, b]; D.volRange = cf; call('POST', { action: 'volSet', coach: COACH, min: a, max: b }).then(r => { if (r.error) alert('Plage non enregistrée : ' + r.error); else D.volRange = r.volRange; }).catch(err => alert('Plage non enregistrée : ' + err.message)); const c = D.coaches.find(x => x.nom === FILT); if (c && $('#volbox')) $('#volbox').innerHTML = volumeHtml(c.monitoring, c.nom); } } });
+document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-vg]'); if (t && FILT) openVolGroupe(FILT, t.dataset.vg); });
+function openVolGroupe(nom, g) {
+  const own = volOf(nom, g), R = volRange(), Q = own || R;
+  let h = '<h2>🎯 ' + esc(g) + '</h2><p>' + esc(nom) + ' · plage visée de séries par semaine pour ce groupe. Elle remplace la plage générale (' + R[0] + ' à ' + R[1] + ') pour ce sportif uniquement.</p>';
+  h += '<div class="vrng"><input type="number" id="vg0" min="0" value="' + Q[0] + '"> à <input type="number" id="vg1" min="1" value="' + Q[1] + '"> séries</div>';
+  h += '<div class="btns">' + (own ? '<button class="btn ghost" id="vg_r">Revenir à la générale</button>' : '') + '<button class="btn ghost" id="vg_x">Annuler</button><button class="btn ok" id="vg_ok">Enregistrer</button></div>';
+  sheet(h); $('#vg_x').onclick = closeSheet;
+  const send = async (body, btn) => {
+    btn.disabled = true;
+    try { const r = await call('POST', Object.assign({ action: 'volSet', coach: COACH, nom, groupe: g }, body)); if (r.error) throw new Error(r.error === 'plage' ? 'le maximum doit être plus grand que le minimum' : r.error); D.volRange = r.volRange; closeSheet(); const c = D.coaches.find(x => x.nom === nom); if (c && $('#volbox')) $('#volbox').innerHTML = volumeHtml(c.monitoring, c.nom); }
+    catch (err) { alert('Échec : ' + err.message); btn.disabled = false; }
+  };
+  $('#vg_ok').onclick = () => send({ min: +$('#vg0').value, max: +$('#vg1').value }, $('#vg_ok'));
+  if (own) $('#vg_r').onclick = () => send({ reset: true }, $('#vg_r'));
+}
 function monitoringHtml(m, suivi) {
   if (suivi === undefined) suivi = true;
   const S = m.semaines, cur = S[S.length - 1], prev4 = S.slice(-5, -1).map(w => w.charge);
@@ -1031,7 +1051,7 @@ function monitorHtml() {
   if (c.suivi && c.wellness) h += '<div class="li"><span>Dernier wellness (' + esc(fmt(c.wellness.date)) + ')</span><span>' + esc(c.wellness.score) + '/25 · ' + esc(c.wellness.detail.join('-')) + '</span></div>';
   h += '</div>';
   h += '<div class="cc"><h3>Forme et charge</h3>' + (c.monitoring && c.monitoring.semaines && c.monitoring.semaines.length ? monitoringHtml(c.monitoring, c.suivi) : '<div class="li"><span>Pas encore de données.</span></div>') + '</div>';
-  h += '<div class="cc"><h3>💪 Séries par groupe musculaire</h3><div id="volbox">' + volumeHtml(c.monitoring) + '</div></div>';
+  h += '<div class="cc"><h3>💪 Séries par groupe musculaire</h3><div id="volbox">' + volumeHtml(c.monitoring, c.nom) + '</div></div>';
   h += '<div class="cc"><h3>🎯 Objectifs</h3>' + ((c.objectifs || []).length ? c.objectifs.map(o => '<div class="li"><span>' + objLine(o) + '</span></div>').join('') : '<div class="li"><span>Aucun objectif à venir.</span></div>') + '<button class="ebtn alt" id="objc">Gérer les objectifs</button></div>';
   h += '<div class="cc"><h3>🏃 Activités importées</h3>' + actListHtml(c.activites || [], true) + '</div>';
   h += '<div class="cc"><h3>Données</h3><div class="mesbox" data-for="' + esc(c.nom) + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div></div>';
