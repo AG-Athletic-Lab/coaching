@@ -243,7 +243,7 @@ select.fs{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:1
 <script>
 document.getElementById('yr').textContent = new Date().getFullYear();
 // ====== CONFIG ======
-const BUILD = '2026-12-24a'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
+const BUILD = '2026-12-24b'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
 (function () { // si une version plus récente est en ligne, recharge une fois avec une URL neuve (contourne le cache de GitHub Pages)
   fetch(location.pathname + '?_b=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = /const BUILD = '([^']+)'/.exec(t);
@@ -553,7 +553,7 @@ function chartSvg(o) {
 }
 const dm = iso => iso.slice(8) + '/' + iso.slice(5, 7);
 // Séries hebdo par groupe musculaire (catégorie de la Bibliothèque), prévues et réalisées
-const volRange = () => { try { const r = JSON.parse(localStorage.getItem('agl_vol') || 'null'); if (r && r[0] >= 0 && r[1] > r[0]) return r; } catch (e) {} return [10, 20]; };
+const volRange = () => { const r = D && D.volRange; return r && r[1] > r[0] ? r : [10, 20]; };
 function volumeHtml(m) {
   const S = (m && m.semaines || []).filter(w => w.volume);
   if (!S.length) return '<div class="li"><span>Calcul bientôt disponible.</span></div>';
@@ -576,7 +576,7 @@ function volumeHtml(m) {
   h += '<div class="lg">Séries prévues au programme (nombre de la colonne Séries, chaque exercice d\'un superset compte pour son groupe). En dessous, celles des séances marquées réalisées quand c\'est différent. Tendance = semaine en cours vs moyenne des 4 précédentes.</div>';
   return h;
 }
-document.addEventListener('change', e => { if (e.target.id === 'vr0' || e.target.id === 'vr1') { const a = +$('#vr0').value, b = +$('#vr1').value; if (b > a && a >= 0) { localStorage.setItem('agl_vol', JSON.stringify([a, b])); const c = D.coaches.find(x => x.nom === FILT); if (c && $('#volbox')) $('#volbox').innerHTML = volumeHtml(c.monitoring); } } });
+document.addEventListener('change', e => { if (e.target.id === 'vr0' || e.target.id === 'vr1') { const a = +$('#vr0').value, b = +$('#vr1').value; if (b > a && a >= 0) { D.volRange = [a, b]; call('POST', { action: 'volSet', coach: COACH, min: a, max: b }).then(r => { if (r.error) alert('Plage non enregistrée : ' + r.error); }).catch(err => alert('Plage non enregistrée : ' + err.message)); const c = D.coaches.find(x => x.nom === FILT); if (c && $('#volbox')) $('#volbox').innerHTML = volumeHtml(c.monitoring); } } });
 function monitoringHtml(m, suivi) {
   if (suivi === undefined) suivi = true;
   const S = m.semaines, cur = S[S.length - 1], prev4 = S.slice(-5, -1).map(w => w.charge);
