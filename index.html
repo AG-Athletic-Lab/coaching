@@ -88,6 +88,9 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .vtw{overflow-x:auto;margin:6px 0}.vt{border-collapse:separate;border-spacing:3px;font-size:13px;min-width:100%}.vt th{font-size:11px;color:var(--mut);font-weight:700;padding:2px 4px;white-space:nowrap}.vt td{text-align:center;border-radius:8px;padding:5px 6px;white-space:nowrap}.vt td:first-child{text-align:left;font-weight:700;background:none;padding-left:0}
 .vt td small{display:block;font-size:10px;color:var(--mut)}.vt .v0{color:#bbb}.vt .vl{background:#fde7c8}.vt .vo{background:#d6f0e0}.vt .vh{background:#f8d0cc}.vt .vtr{font-size:16px;font-weight:800}
 .vrng{font-size:13px;margin:8px 0}.vt td.vg{cursor:pointer}.vt .vgi{font-size:11px;color:var(--mut)}.vt td.vg small{display:block;font-size:10px;color:#1d4ed8;font-weight:700}
+label.mini{display:block}label.mini span{display:block;font-size:11px;font-weight:700;color:var(--mut);margin:0 0 2px 2px}#vbtbox select{width:100%}
+.vbtl{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;font-size:12.5px}.vbtl span{background:var(--bg);border-radius:8px;padding:4px 8px}
+.kpi i.up{color:#16a870;font-style:normal;font-weight:800}.kpi i.dn{color:#c43d2a;font-style:normal;font-weight:800}
 .vrng{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.vrng input{width:64px!important;display:inline-block!important;margin:0!important;padding:5px 6px!important;font-size:15px;border:1.5px solid var(--line);border-radius:8px}
 .okmsg{background:#eef7f1;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.duo .ebtn{margin-top:0}
@@ -244,7 +247,7 @@ select.fs{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:1
 <script>
 document.getElementById('yr').textContent = new Date().getFullYear();
 // ====== CONFIG ======
-const BUILD = '2026-12-24d'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
+const BUILD = '2026-12-24e'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
 (function () { // si une version plus récente est en ligne, recharge une fois avec une URL neuve (contourne le cache de GitHub Pages)
   fetch(location.pathname + '?_b=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = /const BUILD = '([^']+)'/.exec(t);
@@ -596,6 +599,106 @@ function openVolGroupe(nom, g) {
   };
   $('#vg_ok').onclick = () => send({ min: +$('#vg0').value, max: +$('#vg1').value }, $('#vg_ok'));
   if (own) $('#vg_r').onclick = () => send({ reset: true }, $('#vg_r'));
+}
+// ===== Profil force-vitesse (charge-vitesse) à partir des tests VBT =====
+let VBT_EXO = '', VBT_DATE = '';
+const vbtMvt = () => { const x = parseFloat(localStorage.getItem('agl_mvt')); return x > 0 && x < 1.5 ? x : 0.3; };
+function linreg(P) {
+  const n = P.length; if (n < 2) return null;
+  const mx = P.reduce((a, p) => a + p[0], 0) / n, my = P.reduce((a, p) => a + p[1], 0) / n;
+  let sxy = 0, sxx = 0, syy = 0; P.forEach(p => { sxy += (p[0] - mx) * (p[1] - my); sxx += (p[0] - mx) ** 2; syy += (p[1] - my) ** 2; });
+  if (!sxx) return null; const b = sxy / sxx, a = my - b * mx;
+  return { a, b, r2: syy ? (sxy * sxy) / (sxx * syy) : 1, l0: b < 0 ? -a / b : null };
+}
+const f2 = (x, d) => x == null || !isFinite(x) ? '–' : (Math.round(x * Math.pow(10, d)) / Math.pow(10, d)).toString().replace('.', ',');
+function vbtSvg(cur, prev) {
+  const W = 320, H = 210, L = 38, R = 10, T = 10, B = 30;
+  const all = cur.pts.concat(prev ? prev.pts : []), fc = linreg(cur.pts), fp = prev ? linreg(prev.pts) : null;
+  let xm = Math.max(...all.map(p => p[0])) * 1.1; [fc, fp].forEach(f => { if (f && f.l0 && f.l0 < xm * 2.2) xm = Math.max(xm, f.l0 * 1.03); });
+  let ym = Math.max(...all.map(p => p[1])) * 1.15; [fc, fp].forEach(f => { if (f && f.a > 0 && f.a < ym * 1.8) ym = Math.max(ym, f.a * 1.05); });
+  const nice = v => { const e = Math.pow(10, Math.floor(Math.log10(v))), q = v / e; return (q <= 1 ? 1 : q <= 2 ? 2 : q <= 2.5 ? 2.5 : q <= 5 ? 5 : 10) * e; };
+  xm = nice(xm); ym = nice(ym);
+  const X = x => L + x / xm * (W - L - R), Y = y => H - B - y / ym * (H - T - B);
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const yv = ym * i / 4, xv = xm * i / 4; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(yv) + '" y2="' + Y(yv) + '" stroke="#eee"/><text x="' + (L - 4) + '" y="' + (Y(yv) + 3) + '" font-size="9" text-anchor="end" fill="#888">' + f2(yv, 2) + '</text><text x="' + X(xv) + '" y="' + (H - B + 12) + '" font-size="9" text-anchor="middle" fill="#888">' + Math.round(xv) + '</text>'; }
+  g += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 4) + '" font-size="9" text-anchor="middle" fill="#888">Charge (kg)</text><text x="10" y="' + ((T + H - B) / 2) + '" font-size="9" text-anchor="middle" fill="#888" transform="rotate(-90 10 ' + ((T + H - B) / 2) + ')">Vitesse (m/s)</text>';
+  const line = (f, col, dash) => { if (!f) return ''; const x2 = f.l0 ? Math.min(f.l0, xm) : xm, y2 = f.a + f.b * x2; return '<line x1="' + X(0) + '" y1="' + Y(Math.min(f.a, ym)) + '" x2="' + X(x2) + '" y2="' + Y(Math.max(0, y2)) + '" stroke="' + col + '" stroke-width="2"' + (dash ? ' stroke-dasharray="5 4"' : '') + '/>'; };
+  const mvt = vbtMvt(); g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(mvt) + '" y2="' + Y(mvt) + '" stroke="#d9582a" stroke-dasharray="2 3"/><text x="' + (W - R) + '" y="' + (Y(mvt) - 3) + '" font-size="9" text-anchor="end" fill="#d9582a">seuil ' + f2(mvt, 2) + ' m/s</text>';
+  if (prev) { g += line(fp, '#b8b8b8', true); prev.pts.forEach(p => { g += '<circle cx="' + X(p[0]) + '" cy="' + Y(p[1]) + '" r="3.5" fill="#fff" stroke="#b8b8b8" stroke-width="1.5"/>'; }); }
+  g += line(fc, '#111', false); cur.pts.forEach(p => { g += '<circle cx="' + X(p[0]) + '" cy="' + Y(p[1]) + '" r="4" fill="#111"/>'; });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' + g + '</svg>';
+}
+function vbtHtml(c) {
+  const T = c.vbt || [];
+  if (!T.length) return '<div class="lg">Aucun test VBT pour ce sportif. Saisis les couples charge / vitesse de chaque palier d\'un test pour obtenir son profil.</div><button class="ebtn alt" id="vbt_new" style="width:100%">＋ Nouveau test VBT</button>';
+  const exos = [...new Set(T.map(t => t.exo))]; if (!exos.includes(VBT_EXO)) VBT_EXO = T[T.length - 1].exo;
+  const E = T.filter(t => t.exo === VBT_EXO); if (!E.some(t => t.date === VBT_DATE)) VBT_DATE = E[E.length - 1].date;
+  const i = E.findIndex(t => t.date === VBT_DATE), cur = E[i], prev = i > 0 ? E[i - 1] : null;
+  const fc = linreg(cur.pts), fp = prev ? linreg(prev.pts) : null, mvt = vbtMvt();
+  const rm = f => f && f.b < 0 ? (mvt - f.a) / f.b : null;
+  let h = '<div class="g2"><label class="mini"><span>Exercice</span><select class="fs" id="vbt_e">' + exos.map(x => '<option' + (x === VBT_EXO ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>';
+  h += '<label class="mini"><span>Test du</span><select class="fs" id="vbt_d">' + E.map(t => '<option value="' + t.date + '"' + (t.date === VBT_DATE ? ' selected' : '') + '>' + esc(fmtY(t.date)) + '</option>').join('') + '</select></label></div>';
+  if (cur.pts.length < 2) h += '<div class="lg">Il faut au moins 2 charges pour tracer le profil.</div>';
+  h += vbtSvg(cur, prev);
+  h += '<div class="lgd"><span><s style="background:#111"></s>' + esc(fmtY(cur.date)) + '</span>' + (prev ? '<span><s style="background:#b8b8b8"></s>' + esc(fmtY(prev.date)) + ' (précédent)</span>' : '') + '</div>';
+  const dl = (a, b, d, u, inv) => { if (a == null || b == null || !isFinite(a) || !isFinite(b)) return ''; const x = a - b; if (Math.abs(x) < Math.pow(10, -d) / 2) return ''; const good = inv ? x < 0 : x > 0; return ' <i class="' + (good ? 'up' : 'dn') + '">' + (x > 0 ? '+' : '') + f2(x, d) + u + '</i>'; };
+  h += '<div class="kpis">';
+  h += '<div class="kpi"><small>V0 (vitesse à vide)</small><b>' + f2(fc && fc.a, 2) + '</b><i class="n">m/s' + (fp ? dl(fc && fc.a, fp.a, 2, '') : '') + '</i></div>';
+  h += '<div class="kpi"><small>L0 (charge à vitesse nulle)</small><b>' + f2(fc && fc.l0, 0) + '</b><i class="n">kg' + (fp ? dl(fc && fc.l0, fp.l0, 0, '') : '') + '</i></div>';
+  h += '<div class="kpi"><small>1RM estimé</small><b>' + f2(rm(fc), 1) + '</b><i class="n">kg à ' + f2(mvt, 2) + ' m/s' + (fp ? dl(rm(fc), rm(fp), 1, '') : '') + '</i></div>';
+  h += '<div class="kpi"><small>Pente</small><b>' + f2(fc && fc.b * 100, 2) + '</b><i class="n">m/s par 100 kg</i></div>';
+  h += '<div class="kpi"><small>R²</small><b>' + f2(fc && fc.r2, 3) + '</b><i class="' + (fc && fc.r2 < 0.9 ? 'w' : 'n') + '">' + (fc && fc.r2 < 0.9 ? 'profil peu fiable' : 'ajustement') + '</i></div>';
+  h += '</div>';
+  h += '<div class="vbtl">' + cur.pts.map(p => '<span>' + f2(p[0], 1) + ' kg · <b>' + f2(p[1], 2) + ' m/s</b></span>').join('') + '</div>' + (cur.note ? '<div class="lg">📝 ' + esc(cur.note) + '</div>' : '');
+  h += '<div class="vrng">Vitesse au 1RM (seuil) : <input type="number" id="vbt_mvt" step="0.01" min="0.05" max="1.5" value="' + mvt + '"> m/s</div>';
+  h += '<div class="duo"><button class="ebtn alt" id="vbt_ed">✏️ Modifier ce test</button><button class="ebtn alt" id="vbt_new">＋ Nouveau test</button></div>';
+  h += '<div class="lg">Droite de régression charge-vitesse. V0 = vitesse théorique à charge nulle, L0 = charge théorique à vitesse nulle. Le 1RM estimé est la charge qui correspond au seuil de vitesse (≈ 0,30 m/s au squat, 0,15–0,20 au développé couché, à ajuster selon l\'exercice et ton appareil).</div>';
+  return h;
+}
+function bindVbt() {
+  const box = $('#vbtbox'); if (!box) return;
+  const c = D.coaches.find(x => x.nom === FILT); if (!c) return;
+  const redraw = () => { box.innerHTML = vbtHtml(c); bindVbt(); };
+  if ($('#vbt_e')) $('#vbt_e').onchange = e => { VBT_EXO = e.target.value; VBT_DATE = ''; redraw(); };
+  if ($('#vbt_d')) $('#vbt_d').onchange = e => { VBT_DATE = e.target.value; redraw(); };
+  if ($('#vbt_mvt')) $('#vbt_mvt').onchange = e => { const x = parseFloat(e.target.value); if (x > 0 && x < 1.5) { localStorage.setItem('agl_mvt', String(x)); redraw(); } };
+  if ($('#vbt_new')) $('#vbt_new').onclick = () => openVbt(c, null, redraw);
+  if ($('#vbt_ed')) $('#vbt_ed').onclick = () => openVbt(c, (c.vbt || []).find(t => t.exo === VBT_EXO && t.date === VBT_DATE), redraw);
+}
+function openVbt(c, t, redraw) {
+  let pts = t ? t.pts.map(p => [String(p[0]).replace('.', ','), String(p[1]).replace('.', ',')]) : [['', ''], ['', ''], ['', ''], ['', '']];
+  const st = { date: t ? t.date : today_(), exo: t ? t.exo : (VBT_EXO || ''), note: t ? t.note : '' };
+  if (!LIB) loadLib().then(() => { if ($('#vbt_ok')) { grab(); draw(); } }).catch(() => {});
+  const grab = () => { st.date = $('#vb_d').value; st.exo = $('#vb_e').value.trim(); st.note = $('#vb_n').value; pts = [...document.querySelectorAll('.vbrow')].map(r => [r.querySelector('[data-k]').value, r.querySelector('[data-v]').value]); };
+  const draw = () => {
+    const names = [...new Set((LIB ? LIB.rows.map(x => x.v[0]) : []).concat((c.vbt || []).map(x => x.exo)).filter(Boolean))].sort();
+    let h = '<h2>' + (t ? 'Modifier le test VBT' : 'Nouveau test VBT') + '</h2><p>' + esc(c.nom) + ' · une ligne par charge testée, avec la vitesse mesurée (meilleure répétition ou moyenne, toujours la même méthode).</p>';
+    h += '<div class="g2"><div><label class="f">Date</label><input type="date" id="vb_d" value="' + esc(st.date) + '"></div><div><label class="f">Exercice</label><input type="text" id="vb_e" list="vb_el" value="' + esc(st.exo) + '"><datalist id="vb_el">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist></div></div>';
+    h += '<label class="f">Paliers</label>' + pts.map((p, i) => '<div class="g2 vbrow" style="margin-bottom:6px"><label class="mini"><span>Charge (kg)</span><input type="text" inputmode="decimal" data-k value="' + esc(p[0]) + '"></label><label class="mini"><span>Vitesse (m/s)' + (pts.length > 2 ? ' <a href="#" data-rm="' + i + '" style="float:right;color:#a12">✕</a>' : '') + '</span><input type="text" inputmode="decimal" data-v value="' + esc(p[1]) + '"></label></div>').join('');
+    h += '<button class="ebtn alt" id="vb_add">＋ Ajouter un palier</button>';
+    h += '<label class="f">Note (facultatif)</label><input type="text" id="vb_n" maxlength="300" value="' + esc(st.note) + '" placeholder="ex. Vitesse moyenne propulsive, appareil…">';
+    h += '<div class="btns">' + (t ? '<button class="btn ghost" id="vb_del" style="color:#a12">Supprimer</button>' : '') + '<button class="btn ghost" id="vb_x">Annuler</button><button class="btn ok" id="vbt_ok">Enregistrer</button></div>';
+    sheet(h);
+    $('#vb_x').onclick = closeSheet;
+    $('#vb_add').onclick = () => { grab(); pts.push(['', '']); draw(); };
+    document.querySelectorAll('[data-rm]').forEach(a => a.onclick = e => { e.preventDefault(); grab(); pts.splice(+a.dataset.rm, 1); draw(); });
+    const send = async (P, btn) => {
+      btn.disabled = true;
+      try {
+        const r = await call('POST', { action: 'vbtSave', coach: COACH, nom: c.nom, date: st.date, exo: st.exo, note: st.note, ancienneDate: t ? t.date : '', ancienExo: t ? t.exo : '', pts: P });
+        if (r.error) throw new Error(r.error); c.vbt = r.vbt; if (P.length) { VBT_EXO = st.exo; VBT_DATE = st.date; } closeSheet(); redraw();
+      } catch (e) { alert('Échec : ' + e.message); btn.disabled = false; }
+    };
+    $('#vbt_ok').onclick = () => {
+      grab(); const P = pts.map(p => [parseFloat(String(p[0]).replace(',', '.')), parseFloat(String(p[1]).replace(',', '.'))]).filter(p => p[0] >= 0 && p[1] > 0);
+      if (!st.date || !st.exo) return alert('Indique la date et l\'exercice.');
+      if (P.length < 2) return alert('Saisis au moins 2 paliers (charge et vitesse).');
+      if (!t && (c.vbt || []).some(x => x.date === st.date && x.exo.toLowerCase() === st.exo.toLowerCase())) return alert('Un test existe déjà pour cet exercice à cette date : modifie-le.');
+      send(P, $('#vbt_ok'));
+    };
+    if (t) $('#vb_del').onclick = () => { if (confirm('Supprimer le test du ' + fmtY(t.date) + ' (' + t.exo + ') ?')) send([], $('#vb_del')); };
+  };
+  draw();
 }
 function monitoringHtml(m, suivi) {
   if (suivi === undefined) suivi = true;
@@ -1052,6 +1155,7 @@ function monitorHtml() {
   h += '</div>';
   h += '<div class="cc"><h3>Forme et charge</h3>' + (c.monitoring && c.monitoring.semaines && c.monitoring.semaines.length ? monitoringHtml(c.monitoring, c.suivi) : '<div class="li"><span>Pas encore de données.</span></div>') + '</div>';
   h += '<div class="cc"><h3>💪 Séries par groupe musculaire</h3><div id="volbox">' + volumeHtml(c.monitoring, c.nom) + '</div></div>';
+  h += '<div class="cc"><h3>⚡ Profil force-vitesse (VBT)</h3><div id="vbtbox">' + vbtHtml(c) + '</div></div>';
   h += '<div class="cc"><h3>🎯 Objectifs</h3>' + ((c.objectifs || []).length ? c.objectifs.map(o => '<div class="li"><span>' + objLine(o) + '</span></div>').join('') : '<div class="li"><span>Aucun objectif à venir.</span></div>') + '<button class="ebtn alt" id="objc">Gérer les objectifs</button></div>';
   h += '<div class="cc"><h3>🏃 Activités importées</h3>' + actListHtml(c.activites || [], true) + '</div>';
   h += '<div class="cc"><h3>Données</h3><div class="mesbox" data-for="' + esc(c.nom) + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div></div>';
@@ -1755,6 +1859,7 @@ function renderCoach() {
     $('#sub').textContent = 'Suivi de forme, charge et données';
     $('#app').innerHTML = ctabs + filtHtml(true) + monitorHtml(); bindCt(); bindFilt();
     document.querySelectorAll('[data-pick]').forEach(e => e.onclick = () => { setFilt(e.dataset.pick); renderCoach(); window.scrollTo(0, 0); });
+    bindVbt();
     if ($('#objc')) $('#objc').onclick = () => { const c = D.coaches.find(x => x.nom === FILT); openObjectifs({ coach: true, nom: c.nom, list: c.objectifs || [], done: l => { c.objectifs = l; renderCoach(); } }); };
     document.querySelectorAll('[data-act]').forEach(e => e.onclick = () => { const c = D.coaches.find(x => x.nom === FILT); openActivite((c.activites || []).find(a => a.ligne === +e.dataset.act), { coach: true, nom: c.nom, M: cm(c.nom), back: () => renderCoach() }); });
     document.querySelectorAll('.mesbox').forEach(box => bindMes(box, cm, nom => ({ coach: true, nom: nom })));
