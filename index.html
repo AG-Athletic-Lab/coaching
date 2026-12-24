@@ -87,7 +87,7 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .draft{background:#fff8e6;border-radius:12px;padding:10px 12px;margin:8px 0 4px;font-size:14px}.draft .duo{margin-top:8px}
 .vtw{overflow-x:auto;margin:6px 0}.vt{border-collapse:separate;border-spacing:3px;font-size:13px;min-width:100%}.vt th{font-size:11px;color:var(--mut);font-weight:700;padding:2px 4px;white-space:nowrap}.vt td{text-align:center;border-radius:8px;padding:5px 6px;white-space:nowrap}.vt td:first-child{text-align:left;font-weight:700;background:none;padding-left:0}
 .vt td small{display:block;font-size:10px;color:var(--mut)}.vt .v0{color:#bbb}.vt .vl{background:#fde7c8}.vt .vo{background:#d6f0e0}.vt .vh{background:#f8d0cc}.vt .vtr{font-size:16px;font-weight:800}
-.vrng{font-size:13px;margin:8px 0}.vrng input{width:56px;padding:4px 6px;font-size:14px;border:1.5px solid var(--line);border-radius:8px}
+.vrng{font-size:13px;margin:8px 0}.vrng{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.vrng input{width:64px!important;display:inline-block!important;margin:0!important;padding:5px 6px!important;font-size:15px;border:1.5px solid var(--line);border-radius:8px}
 .okmsg{background:#eef7f1;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.duo .ebtn{margin-top:0}
 .cnote{background:#fff6ec;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px;white-space:pre-wrap}
@@ -243,7 +243,7 @@ select.fs{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:1
 <script>
 document.getElementById('yr').textContent = new Date().getFullYear();
 // ====== CONFIG ======
-const BUILD = '2026-12-24b'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
+const BUILD = '2026-12-24c'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
 (function () { // si une version plus récente est en ligne, recharge une fois avec une URL neuve (contourne le cache de GitHub Pages)
   fetch(location.pathname + '?_b=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = /const BUILD = '([^']+)'/.exec(t);
