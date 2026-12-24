@@ -85,6 +85,9 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .leave{position:sticky;bottom:0;background:#fff8e6;border:1px solid #f0c36d;border-radius:14px;padding:12px;margin-top:12px;box-shadow:0 -6px 20px rgba(0,0,0,.12)}
 .leave b{display:block;margin-bottom:8px;font-size:14px}.leave .btn{margin-top:6px}
 .draft{background:#fff8e6;border-radius:12px;padding:10px 12px;margin:8px 0 4px;font-size:14px}.draft .duo{margin-top:8px}
+.vtw{overflow-x:auto;margin:6px 0}.vt{border-collapse:separate;border-spacing:3px;font-size:13px;min-width:100%}.vt th{font-size:11px;color:var(--mut);font-weight:700;padding:2px 4px;white-space:nowrap}.vt td{text-align:center;border-radius:8px;padding:5px 6px;white-space:nowrap}.vt td:first-child{text-align:left;font-weight:700;background:none;padding-left:0}
+.vt td small{display:block;font-size:10px;color:var(--mut)}.vt .v0{color:#bbb}.vt .vl{background:#fde7c8}.vt .vo{background:#d6f0e0}.vt .vh{background:#f8d0cc}.vt .vtr{font-size:16px;font-weight:800}
+.vrng{font-size:13px;margin:8px 0}.vrng input{width:56px;padding:4px 6px;font-size:14px;border:1.5px solid var(--line);border-radius:8px}
 .okmsg{background:#eef7f1;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.duo .ebtn{margin-top:0}
 .cnote{background:#fff6ec;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px;white-space:pre-wrap}
@@ -240,7 +243,7 @@ select.fs{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:1
 <script>
 document.getElementById('yr').textContent = new Date().getFullYear();
 // ====== CONFIG ======
-const BUILD = '2026-12-22a'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
+const BUILD = '2026-12-24a'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
 (function () { // si une version plus récente est en ligne, recharge une fois avec une URL neuve (contourne le cache de GitHub Pages)
   fetch(location.pathname + '?_b=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = /const BUILD = '([^']+)'/.exec(t);
@@ -549,6 +552,31 @@ function chartSvg(o) {
   return '<svg viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg>';
 }
 const dm = iso => iso.slice(8) + '/' + iso.slice(5, 7);
+// Séries hebdo par groupe musculaire (catégorie de la Bibliothèque), prévues et réalisées
+const volRange = () => { try { const r = JSON.parse(localStorage.getItem('agl_vol') || 'null'); if (r && r[0] >= 0 && r[1] > r[0]) return r; } catch (e) {} return [10, 20]; };
+function volumeHtml(m) {
+  const S = (m && m.semaines || []).filter(w => w.volume);
+  if (!S.length) return '<div class="li"><span>Calcul bientôt disponible.</span></div>';
+  const first = S.findIndex(w => w.volume.length);
+  if (first < 0) return '<div class="li"><span>Pas encore de séries de musculation avec un groupe musculaire (catégorie de la Bibliothèque) sur les 12 dernières semaines.</span></div>';
+  const W = S.slice(Math.max(first, S.length - 8)), R = volRange();
+  const G = {}; W.forEach((w, i) => w.volume.forEach(v => { const k = v.g.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); const x = G[k] = G[k] || { g: v.g, w: {}, tot: 0 }; x.w[i] = v; x.tot += v.p; }));
+  const rows = Object.values(G).sort((a, b) => b.tot - a.tot);
+  const cls = n => !n ? 'v0' : n < R[0] ? 'vl' : n > R[1] ? 'vh' : 'vo';
+  let h = '<div class="vtw"><table class="vt"><tr><th>Groupe</th>' + W.map(w => '<th>' + esc(dm(w.semaine)) + '</th>').join('') + '<th>Tend.</th></tr>';
+  rows.forEach(r => {
+    const P = i => r.w[i] ? r.w[i].p : 0, last = P(W.length - 1), prev = []; for (let i = Math.max(0, W.length - 5); i < W.length - 1; i++) prev.push(P(i));
+    const pm = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : 0;
+    const tr = !pm ? '' : last > pm * 1.1 ? '↗' : last < pm * 0.9 ? '↘' : '→';
+    h += '<tr><td>' + esc(r.g) + '</td>' + W.map((w, i) => { const v = r.w[i]; return '<td class="' + cls(v ? v.p : 0) + '">' + (v ? '<b>' + v.p + '</b>' + (v.f !== v.p ? '<small>' + v.f + ' faites</small>' : '') : '–') + '</td>'; }).join('') + '<td class="vtr">' + tr + '</td></tr>';
+  });
+  h += '</table></div>';
+  h += '<div class="lgd"><span><s style="background:#fde7c8"></s>sous la plage</span><span><s style="background:#d6f0e0"></s>dans la plage</span><span><s style="background:#f8d0cc"></s>au-dessus</span></div>';
+  h += '<div class="vrng">Plage visée par semaine : <input type="number" id="vr0" min="0" value="' + R[0] + '"> à <input type="number" id="vr1" min="1" value="' + R[1] + '"> séries</div>';
+  h += '<div class="lg">Séries prévues au programme (nombre de la colonne Séries, chaque exercice d\'un superset compte pour son groupe). En dessous, celles des séances marquées réalisées quand c\'est différent. Tendance = semaine en cours vs moyenne des 4 précédentes.</div>';
+  return h;
+}
+document.addEventListener('change', e => { if (e.target.id === 'vr0' || e.target.id === 'vr1') { const a = +$('#vr0').value, b = +$('#vr1').value; if (b > a && a >= 0) { localStorage.setItem('agl_vol', JSON.stringify([a, b])); const c = D.coaches.find(x => x.nom === FILT); if (c && $('#volbox')) $('#volbox').innerHTML = volumeHtml(c.monitoring); } } });
 function monitoringHtml(m, suivi) {
   if (suivi === undefined) suivi = true;
   const S = m.semaines, cur = S[S.length - 1], prev4 = S.slice(-5, -1).map(w => w.charge);
@@ -1003,6 +1031,7 @@ function monitorHtml() {
   if (c.suivi && c.wellness) h += '<div class="li"><span>Dernier wellness (' + esc(fmt(c.wellness.date)) + ')</span><span>' + esc(c.wellness.score) + '/25 · ' + esc(c.wellness.detail.join('-')) + '</span></div>';
   h += '</div>';
   h += '<div class="cc"><h3>Forme et charge</h3>' + (c.monitoring && c.monitoring.semaines && c.monitoring.semaines.length ? monitoringHtml(c.monitoring, c.suivi) : '<div class="li"><span>Pas encore de données.</span></div>') + '</div>';
+  h += '<div class="cc"><h3>💪 Séries par groupe musculaire</h3><div id="volbox">' + volumeHtml(c.monitoring) + '</div></div>';
   h += '<div class="cc"><h3>🎯 Objectifs</h3>' + ((c.objectifs || []).length ? c.objectifs.map(o => '<div class="li"><span>' + objLine(o) + '</span></div>').join('') : '<div class="li"><span>Aucun objectif à venir.</span></div>') + '<button class="ebtn alt" id="objc">Gérer les objectifs</button></div>';
   h += '<div class="cc"><h3>🏃 Activités importées</h3>' + actListHtml(c.activites || [], true) + '</div>';
   h += '<div class="cc"><h3>Données</h3><div class="mesbox" data-for="' + esc(c.nom) + '">' + mesHtml(c.mesures || { types: D.typesMesures || [], histo: {} }, { coach: true, nom: c.nom }) + '</div></div>';
