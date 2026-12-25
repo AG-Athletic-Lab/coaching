@@ -88,6 +88,7 @@ main{max-width:640px;margin:-44px auto 0;padding:0 14px;position:relative;z-inde
 .vtw{overflow-x:auto;margin:6px 0}.vt{border-collapse:separate;border-spacing:3px;font-size:13px;min-width:100%}.vt th{font-size:11px;color:var(--mut);font-weight:700;padding:2px 4px;white-space:nowrap}.vt td{text-align:center;border-radius:8px;padding:5px 6px;white-space:nowrap}.vt td:first-child{text-align:left;font-weight:700;background:none;padding-left:0}
 .vt td small{display:block;font-size:10px;color:var(--mut)}.vt .v0{color:#bbb}.vt .vl{background:#fde7c8}.vt .vo{background:#d6f0e0}.vt .vh{background:#f8d0cc}.vt .vtr{font-size:16px;font-weight:800}
 .vrng{font-size:13px;margin:8px 0}.vt td.vg{cursor:pointer}.vt .vgi{font-size:11px;color:var(--mut)}.vt td.vg small{display:block;font-size:10px;color:#1d4ed8;font-weight:700}
+.vbg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.vbg>*{min-width:0}.vbg .mini span{white-space:nowrap}.vbg input,.vbg select{width:100%;box-sizing:border-box;margin:0}
 label.mini{display:block}label.mini span{display:block;font-size:11px;font-weight:700;color:var(--mut);margin:0 0 2px 2px}#vbtbox select{width:100%}
 .vbtl{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;font-size:12.5px}.vbtl span{background:var(--bg);border-radius:8px;padding:4px 8px}
 .kpi i.up{color:#16a870;font-style:normal;font-weight:800}.kpi i.dn{color:#c43d2a;font-style:normal;font-weight:800}
@@ -247,7 +248,7 @@ select.fs{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:1
 <script>
 document.getElementById('yr').textContent = new Date().getFullYear();
 // ====== CONFIG ======
-const BUILD = '2026-12-24e'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
+const BUILD = '2026-12-25a'; // à changer à chaque mise en ligne : force le rechargement des pages / applis restées en cache
 (function () { // si une version plus récente est en ligne, recharge une fois avec une URL neuve (contourne le cache de GitHub Pages)
   fetch(location.pathname + '?_b=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = /const BUILD = '([^']+)'/.exec(t);
@@ -636,7 +637,7 @@ function vbtHtml(c) {
   const i = E.findIndex(t => t.date === VBT_DATE), cur = E[i], prev = i > 0 ? E[i - 1] : null;
   const fc = linreg(cur.pts), fp = prev ? linreg(prev.pts) : null, mvt = vbtMvt();
   const rm = f => f && f.b < 0 ? (mvt - f.a) / f.b : null;
-  let h = '<div class="g2"><label class="mini"><span>Exercice</span><select class="fs" id="vbt_e">' + exos.map(x => '<option' + (x === VBT_EXO ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>';
+  let h = '<div class="vbg"><label class="mini"><span>Exercice</span><select class="fs" id="vbt_e">' + exos.map(x => '<option' + (x === VBT_EXO ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>';
   h += '<label class="mini"><span>Test du</span><select class="fs" id="vbt_d">' + E.map(t => '<option value="' + t.date + '"' + (t.date === VBT_DATE ? ' selected' : '') + '>' + esc(fmtY(t.date)) + '</option>').join('') + '</select></label></div>';
   if (cur.pts.length < 2) h += '<div class="lg">Il faut au moins 2 charges pour tracer le profil.</div>';
   h += vbtSvg(cur, prev);
@@ -673,8 +674,8 @@ function openVbt(c, t, redraw) {
   const draw = () => {
     const names = [...new Set((LIB ? LIB.rows.map(x => x.v[0]) : []).concat((c.vbt || []).map(x => x.exo)).filter(Boolean))].sort();
     let h = '<h2>' + (t ? 'Modifier le test VBT' : 'Nouveau test VBT') + '</h2><p>' + esc(c.nom) + ' · une ligne par charge testée, avec la vitesse mesurée (meilleure répétition ou moyenne, toujours la même méthode).</p>';
-    h += '<div class="g2"><div><label class="f">Date</label><input type="date" id="vb_d" value="' + esc(st.date) + '"></div><div><label class="f">Exercice</label><input type="text" id="vb_e" list="vb_el" value="' + esc(st.exo) + '"><datalist id="vb_el">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist></div></div>';
-    h += '<label class="f">Paliers</label>' + pts.map((p, i) => '<div class="g2 vbrow" style="margin-bottom:6px"><label class="mini"><span>Charge (kg)</span><input type="text" inputmode="decimal" data-k value="' + esc(p[0]) + '"></label><label class="mini"><span>Vitesse (m/s)' + (pts.length > 2 ? ' <a href="#" data-rm="' + i + '" style="float:right;color:#a12">✕</a>' : '') + '</span><input type="text" inputmode="decimal" data-v value="' + esc(p[1]) + '"></label></div>').join('');
+    h += '<div class="vbg"><div><label class="f">Date</label><input type="date" id="vb_d" value="' + esc(st.date) + '"></div><div><label class="f">Exercice</label><input type="text" id="vb_e" list="vb_el" value="' + esc(st.exo) + '"><datalist id="vb_el">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist></div></div>';
+    h += '<label class="f">Paliers</label>' + pts.map((p, i) => '<div class="vbg vbrow" style="margin-bottom:6px"><label class="mini"><span>Charge (kg)</span><input type="text" inputmode="decimal" data-k value="' + esc(p[0]) + '"></label><label class="mini"><span>Vitesse (m/s)' + (pts.length > 2 ? ' <a href="#" data-rm="' + i + '" style="color:#a12;margin-left:4px">✕</a>' : '') + '</span><input type="text" inputmode="decimal" data-v value="' + esc(p[1]) + '"></label></div>').join('');
     h += '<button class="ebtn alt" id="vb_add">＋ Ajouter un palier</button>';
     h += '<label class="f">Note (facultatif)</label><input type="text" id="vb_n" maxlength="300" value="' + esc(st.note) + '" placeholder="ex. Vitesse moyenne propulsive, appareil…">';
     h += '<div class="btns">' + (t ? '<button class="btn ghost" id="vb_del" style="color:#a12">Supprimer</button>' : '') + '<button class="btn ghost" id="vb_x">Annuler</button><button class="btn ok" id="vbt_ok">Enregistrer</button></div>';
